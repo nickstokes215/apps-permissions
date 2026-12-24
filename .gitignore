@@ -1,0 +1,13 @@
+build/
+.gradle/
+local.properties
+*.jks
+*.keystore
+*.apk.idsig
+*.idsig
+.idea/
+*.bak
+/tmp/
+dist/appspermissions_*.apk
+dist/TestPermissions_*.apk
+

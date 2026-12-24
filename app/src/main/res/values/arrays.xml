@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Мост ставит режимы только из процесса системы, uid 1000. Это пакет android. Остальные цели «Настроек 1+» здесь не нужны. -->
+    <string-array name="xposed_scope">
+        <item>android</item>
+    </string-array>
+</resources>
