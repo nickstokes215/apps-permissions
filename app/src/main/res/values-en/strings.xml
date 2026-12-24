@@ -24,4 +24,25 @@
     <string name="snapshot_failed">Snapshot failed to start</string>
     <string name="no_apps">No apps</string>
     <string name="select_apps">Select apps</string>
+
+    <string name="show_system">Show system apps</string>
+    <string name="remember_picked">Remember selected</string>
+    <string name="rights_block">Permissions</string>
+    <string name="rights_hint">Turn a switch off to skip that kind of grant. Everything is on by default, including the accessibility service: that grant works and has been verified.</string>
+    <string name="opt_runtime">Runtime permissions</string>
+    <string name="opt_special">Special access</string>
+    <string name="opt_battery">Disable battery optimization</string>
+    <string name="opt_idle">Keep app when idle</string>
+    <string name="opt_popup">Background popups</string>
+    <string name="opt_listener">Device notifications</string>
+    <string name="opt_access">Accessibility service</string>
+    <string name="opt_vpn">VPN mode</string>
+    <string name="opt_admin">Device admin</string>
+    <string name="opt_logfile">Save log to file</string>
+    <string name="status_wait">Root: checking…    ·    Xposed: checking…</string>
+    <string name="toast_started">Started</string>
+    <string name="summary_title">Grant summary</string>
+    <string name="summary_close">Close</string>
+    <string name="link_prefix">Link: </string>
+    <string name="log_saved_hint">The log is appended to /sdcard/Backup/AppsPermissions.log. Clearing the window does not delete the file.</string>
 </resources>

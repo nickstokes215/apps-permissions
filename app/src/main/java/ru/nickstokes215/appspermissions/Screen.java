@@ -73,22 +73,15 @@ public final class Screen {
                     top = activity.getResources().getDimensionPixelSize(id);
                 }
             }
-            int extra = dp(activity, 16);
+            int side = dp(activity, 8);
             Posture posture = posture(activity);
-            int width = activity.getResources().getDisplayMetrics().widthPixels;
-            int avail = Math.max(0, width - left - right);
-            int side = extra;
             if (posture == Posture.FLEX) {
-                // Полусложенный: одна колонка по центру, не через весь шарнир.
-                int max = dp(activity, 640);
-                if (avail > max) {
-                    side = (avail - max) / 2;
-                }
+                // Полусложенный экран тоже на всю ширину: узкая колонка выглядела как окно в окне.
+                side = dp(activity, 10);
             } else if (posture == Posture.INNER) {
-                // Раскрытый внутренний и планшет: на всю ширину, поля чуть шире.
-                side = dp(activity, 20);
+                side = dp(activity, 12);
             }
-            view.setPadding(left + side, top + extra, right + side, bottom + extra);
+            view.setPadding(left + side, top + dp(activity, 8), right + side, bottom + dp(activity, 8));
             if (Build.VERSION.SDK_INT >= 30) {
                 return WindowInsets.CONSUMED;
             }

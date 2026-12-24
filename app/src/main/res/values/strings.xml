@@ -24,4 +24,25 @@
     <string name="snapshot_failed">Срез не запустился</string>
     <string name="no_apps">Нет приложений</string>
     <string name="select_apps">Выберите приложения</string>
+
+    <string name="show_system">Показывать системные</string>
+    <string name="remember_picked">Помнить выбранные</string>
+    <string name="rights_block">Права доступа</string>
+    <string name="rights_hint">Сними тумблер, если этот вид прав выдавать не нужно. По умолчанию включено всё, включая сервис специальных возможностей: он выдаётся и это проверено.</string>
+    <string name="opt_runtime">Обычные разрешения</string>
+    <string name="opt_special">Специальный доступ</string>
+    <string name="opt_battery">Снять энергосбережение</string>
+    <string name="opt_idle">Не останавливать при простое</string>
+    <string name="opt_popup">Всплывающие окна из фона</string>
+    <string name="opt_listener">Уведомления устройства</string>
+    <string name="opt_access">Сервис специальных возможностей</string>
+    <string name="opt_vpn">Режим VPN</string>
+    <string name="opt_admin">Администратор устройства</string>
+    <string name="opt_logfile">Писать лог в файл</string>
+    <string name="status_wait">Root: проверяю…    ·    Xposed: проверяю…</string>
+    <string name="toast_started">Процесс запущен</string>
+    <string name="summary_title">Итог выдачи</string>
+    <string name="summary_close">Закрыть</string>
+    <string name="link_prefix">Ссылка: </string>
+    <string name="log_saved_hint">Лог дописывается в /sdcard/Backup/AppsPermissions.log. Очистка окна файл не стирает.</string>
 </resources>

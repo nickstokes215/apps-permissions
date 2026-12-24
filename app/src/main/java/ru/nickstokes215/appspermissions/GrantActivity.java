@@ -1,6 +1,18 @@
 package ru.nickstokes215.appspermissions;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextPaint;
+import android.text.method.LinkMovementMethod;
+import android.text.style.ClickableSpan;
+import android.util.Base64;
+import android.widget.FrameLayout;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.pm.ApplicationInfo;
@@ -93,6 +105,16 @@ public final class GrantActivity extends Activity {
     private boolean granting;
     private boolean showSystem = true;
     private String query = "";
+    private ScrollView page;
+    private View diagAnchor;
+    private TextView statusView;
+    /** Дописывать терминал в файл. Очистка окна этот буфер не трогает. */
+    private final StringBuilder fileBuf = new StringBuilder();
+    private final Object fileLock = new Object();
+    private volatile boolean mirrorFile;
+    private boolean fileErrorTold;
+    /** История лога. Файл только дополняется, старые сессии не затираются. */
+    private static final String LOG_FILE = "/sdcard/Backup/AppsPermissions.log";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -109,58 +131,93 @@ public final class GrantActivity extends Activity {
                 if (s.length() > 0) previously.add(s);
             }
         }
-        int pad = dp(16);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Look.bg);
-        root.setPadding(dp(8), pad, dp(8), 0);
-        // Top bar with title and diagnostics button
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        topBar.setPadding(0, 0, 0, dp(4));
-        TextView titleView = text(getString(R.string.title), 22, true, Look.text);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        topBar.addView(titleView, titleLp);
+        boolean wide = Screen.twoColumns(this);
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        controls.setPadding(0, 0, 0, 0);
 
-        root.addView(topBar);
-        TextView lead = text("Отметь приложения и нажми «Выдать выбранным». Красные кнопки выдают обычные разрешения, специальный доступ и, если включено, снимают энергосбережение. Сюда же входит режим VPN: appops ACTIVATE_VPN, не разрешение MANAGE_VPN. Для проверки поставь «Тестовое приложение». Серо-синие кнопки внизу права не меняют.", 13, false, Look.body);
-        lead.setPadding(0, dp(8), 0, dp(8));
-        root.addView(lead);
-        Switch system = toggle("Показывать системные", showSystem);
+        statusView = text(getString(R.string.status_wait), 13, true, Look.body);
+        statusView.setPadding(0, 0, 0, dp(6));
+        controls.addView(statusView);
+
+        controls.addView(text(getString(R.string.title), 22, true, Look.text));
+        TextView lead = text("Отметь приложения и нажми «Выдать выбранным». Какие права выдавать — тумблеры ниже, по умолчанию включено всё. Сервис специальных возможностей тоже выдаётся. Серые кнопки в диагностике права не меняют.", 13, false, Look.body);
+        lead.setPadding(0, dp(6), 0, dp(4));
+        controls.addView(lead);
+
+        Switch system = toggle(getString(R.string.show_system), showSystem);
         system.setOnCheckedChangeListener((button, checked) -> {
             showSystem = checked;
             show();
         });
-        root.addView(system);
-        Switch battery = toggle("Снять энергосбережение", !"0".equals(TargetStore.get(this, BATTERY, "1")));
-        battery.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, BATTERY, checked ? "1" : "0"));
-        root.addView(battery);
-        Switch remember = toggle("Помнить выбранные", !"0".equals(TargetStore.get(this, "grant_remember", "1")));
+        controls.addView(system);
+        Switch remember = toggle(getString(R.string.remember_picked), on("grant_remember"));
         remember.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, "grant_remember", checked ? "1" : "0"));
-        root.addView(remember);
-        LinearLayout searchRow = new LinearLayout(this);
-        searchRow.setOrientation(LinearLayout.HORIZONTAL);
-        searchRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        controls.addView(remember);
+
+        TextView rights = text(getString(R.string.rights_block), 16, true, Look.text);
+        rights.setPadding(0, dp(8), 0, dp(2));
+        controls.addView(rights);
+        TextView rightsHint = text(getString(R.string.rights_hint), 12, false, Look.muted);
+        rightsHint.setPadding(0, 0, 0, dp(4));
+        controls.addView(rightsHint);
+        controls.addView(opt(getString(R.string.opt_runtime), "opt_runtime"));
+        controls.addView(opt(getString(R.string.opt_special), "opt_special"));
+        controls.addView(opt(getString(R.string.opt_battery), BATTERY));
+        controls.addView(opt(getString(R.string.opt_idle), "opt_idle"));
+        controls.addView(opt(getString(R.string.opt_popup), "opt_popup"));
+        controls.addView(opt(getString(R.string.opt_listener), "opt_listener"));
+        controls.addView(opt(getString(R.string.opt_access), "opt_access"));
+        controls.addView(opt(getString(R.string.opt_vpn), "opt_vpn"));
+        controls.addView(opt(getString(R.string.opt_admin), "opt_admin"));
+
+        FrameLayout searchBox = new FrameLayout(this);
+        GradientDrawable searchBg = new GradientDrawable();
+        searchBg.setColor(Look.card);
+        searchBg.setCornerRadius(dp(12));
+        searchBox.setBackground(searchBg);
         EditText search = new EditText(this);
         search.setHint(getString(R.string.search_hint));
         search.setSingleLine(true);
         search.setTextColor(Look.text);
         search.setHintTextColor(Look.muted);
-        search.setBackgroundColor(Look.card);
-        search.setPadding(dp(12), dp(10), dp(12), dp(10));
-        LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        searchRow.addView(search, searchLp);
-        Button clearSearch = new Button(this);
+        search.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        search.setPadding(dp(12), dp(8), dp(40), dp(8));
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        TextView clearSearch = new TextView(this);
         clearSearch.setText("×");
         clearSearch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         clearSearch.setTextColor(Look.muted);
-        clearSearch.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        clearSearch.setGravity(android.view.Gravity.CENTER);
+        clearSearch.setPadding(dp(8), 0, dp(8), 0);
+        clearSearch.setVisibility(View.GONE);
         clearSearch.setOnClickListener(v -> search.setText(""));
-        LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clearLp.leftMargin = dp(4);
-        searchRow.addView(clearSearch, clearLp);
-        root.addView(searchRow);
+        searchBox.addView(search, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        FrameLayout.LayoutParams clearLp = new FrameLayout.LayoutParams(
+                dp(40), ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.END);
+        searchBox.addView(clearSearch, clearLp);
+        LinearLayout.LayoutParams searchBoxLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        searchBoxLp.topMargin = dp(8);
+        controls.addView(searchBox, searchBoxLp);
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                query = s == null ? "" : s.toString().trim().toLowerCase(Locale.ROOT);
+                clearSearch.setVisibility(s != null && s.length() > 0 ? View.VISIBLE : View.GONE);
+                show();
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+
         Button run = button(getString(R.string.grant_selected));
         run.setOnClickListener(v -> grant());
         Button clear = button(getString(R.string.clear));
@@ -170,9 +227,7 @@ public final class GrantActivity extends Activity {
         clearBg.setCornerRadius(dp(24));
         clear.setBackground(clearBg);
         clear.setOnClickListener(v -> {
-            if ("1".equals(TargetStore.get(this, "grant_remember", "1"))) {
-                // keep previously
-            } else {
+            if (!on("grant_remember")) {
                 previously.clear();
                 TargetStore.put(this, "grant_previously", "");
             }
@@ -184,17 +239,19 @@ public final class GrantActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        half.topMargin = dp(14);
-        half.bottomMargin = dp(6);
+        half.topMargin = dp(10);
+        half.bottomMargin = dp(4);
         LinearLayout.LayoutParams halfGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        halfGap.topMargin = dp(14);
-        halfGap.bottomMargin = dp(6);
+        halfGap.topMargin = dp(10);
+        halfGap.bottomMargin = dp(4);
         halfGap.leftMargin = dp(12);
         actions.addView(run, half);
         actions.addView(clear, halfGap);
-        root.addView(actions);
+        controls.addView(actions);
+
         list = new ListView(this);
         list.setDividerHeight(0);
+        list.setClipToPadding(false);
         adapter = new BaseAdapter() {
             @Override
             public int getCount() {
@@ -218,7 +275,7 @@ public final class GrantActivity extends Activity {
                 line.setOrientation(LinearLayout.HORIZONTAL);
                 line.setPadding(0, dp(8), 0, dp(8));
                 line.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                CompoundButton box = new android.widget.CheckBox(GrantActivity.this);
+                android.widget.CheckBox box = new android.widget.CheckBox(GrantActivity.this);
                 box.setChecked(picked.contains(row.pkg));
                 box.setOnCheckedChangeListener((button, checked) -> {
                     if (checked) {
@@ -250,16 +307,72 @@ public final class GrantActivity extends Activity {
             }
         };
         list.setAdapter(adapter);
-        int listH = Math.max(dp(480), (int) (getResources().getDisplayMetrics().heightPixels * 0.62f));
-        root.addView(list, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, listH));
+        int listH = wide
+                ? Math.max(dp(420), (int) (getResources().getDisplayMetrics().heightPixels * 0.62f))
+                : Math.max(dp(220), (int) (getResources().getDisplayMetrics().heightPixels * 0.34f));
+        controls.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listH));
         rollOwn(list);
-        TextView diagTitle = text("Диагностика", 16, true, Look.text);
-        diagTitle.setPadding(0, dp(12), 0, 0);
-        root.addView(diagTitle);
-        TextView diag = text("Серые кнопки права не включают, только смотрят. «Скопировать лог» кладёт текст в буфер, чтобы прислать его. «Очистить лог» стирает окно. «Срез батареи» запоминает файлы энергосбережения: переключи тумблер руками и нажми «Что изменилось». «Текст файлов» печатает эти XML. «Срез окон» и «Дифф окон» так же ищут, что сдвинул тумблер всплывающих окон. Для обычной выдачи они не нужны.", 12, false, Look.muted);
-        diag.setPadding(0, dp(10), 0, dp(6));
-        root.addView(diag);
+
+        LinearLayout diagBox = buildDiagnostics();
+        if (wide) {
+            ScrollView left = new ScrollView(this);
+            left.setFillViewport(true);
+            left.addView(controls);
+            ScrollView right = new ScrollView(this);
+            right.setFillViewport(true);
+            right.addView(diagBox);
+            page = right;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setBackgroundColor(Look.bg);
+            LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f);
+            LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.85f);
+            rightLp.leftMargin = dp(12);
+            row.addView(left, leftLp);
+            row.addView(right, rightLp);
+            setContentView(row);
+            Screen.apply(this, row);
+        } else {
+            LinearLayout root = new LinearLayout(this);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setBackgroundColor(Look.bg);
+            root.addView(controls);
+            root.addView(diagBox);
+            ScrollView scroller = new ScrollView(this);
+            scroller.setFillViewport(true);
+            scroller.setClipToPadding(false);
+            scroller.addView(root);
+            page = scroller;
+            setContentView(scroller);
+            Screen.apply(this, scroller);
+            scroller.post(() -> scroller.post(this::fitList));
+        }
+        loadApps();
+        show();
+        loadStatus();
+    }
+
+    /** Нижняя диагностика. На узком экране её заголовок торчит из-под списка, на раскрытом — правая колонка. */
+    private LinearLayout buildDiagnostics() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        View edge = new View(this);
+        edge.setBackgroundColor(Look.line);
+        LinearLayout.LayoutParams edgeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        edgeLp.topMargin = dp(8);
+        box.addView(edge, edgeLp);
+        TextView diagTitle = text(getString(R.string.diagnostics), 16, true, Look.text);
+        diagTitle.setPadding(0, dp(10), 0, 0);
+        diagAnchor = diagTitle;
+        box.addView(diagTitle);
+        TextView diag = text("Серые кнопки права не включают, только смотрят. «Скопировать лог» кладёт текст в буфер. «Очистить лог» стирает только это окно. Файл истории не трогает. «Срез батареи» запоминает файлы энергосбережения: переключи тумблер руками и нажми «Что изменилось». «Текст файлов» печатает эти XML. «Срез окон» и «Дифф окон» так же ищут, что сдвинул тумблер всплывающих окон. Каждая команда в терминале начинается с даты и времени.", 12, false, Look.muted);
+        diag.setPadding(0, dp(8), 0, dp(4));
+        box.addView(diag);
+        box.addView(opt(getString(R.string.opt_logfile), "opt_logfile"));
+        TextView fileHint = text(getString(R.string.log_saved_hint), 12, false, Look.muted);
+        fileHint.setPadding(0, 0, 0, dp(6));
+        box.addView(fileHint);
         term = new TextView(this);
         term.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         term.setTypeface(Typeface.MONOSPACE);
@@ -270,19 +383,19 @@ public final class GrantActivity extends Activity {
         termScroll.setPadding(dp(8), dp(8), dp(8), dp(8));
         termScroll.addView(term);
         LinearLayout.LayoutParams termLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(112));
-        root.addView(termScroll, termLp);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(200));
+        box.addView(termScroll, termLp);
         rollOwn(termScroll);
-        Button copy = quiet("Скопировать лог");
+        Button copy = quiet(getString(R.string.copy_log));
         copy.setOnClickListener(v -> {
-            String text = termLog.length() == 0 ? term.getText().toString() : termLog.toString();
+            String body = termLog.length() == 0 ? term.getText().toString() : termLog.toString();
             ClipboardManager clips = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (clips != null) {
-                clips.setPrimaryClip(ClipData.newPlainText("appspermissions", text));
+                clips.setPrimaryClip(ClipData.newPlainText("appspermissions", body));
                 Toast.makeText(this, "Лог скопирован", Toast.LENGTH_SHORT).show();
             }
         });
-        Button wipe = quiet("Очистить лог");
+        Button wipe = quiet(getString(R.string.clear_log));
         wipe.setOnClickListener(v -> {
             termLog.setLength(0);
             if (term != null) {
@@ -300,12 +413,12 @@ public final class GrantActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         copyLp.topMargin = dp(8);
         copyLp.bottomMargin = dp(8);
-        root.addView(logRow, copyLp);
-        Button before = quiet("Срез батареи");
+        box.addView(logRow, copyLp);
+        Button before = quiet(getString(R.string.battery_snapshot));
         before.setOnClickListener(v -> probe(0));
-        Button afterBtn = quiet("Что изменилось");
+        Button afterBtn = quiet(getString(R.string.what_changed));
         afterBtn.setOnClickListener(v -> probe(1));
-        Button textBtn = quiet("Текст файлов");
+        Button textBtn = quiet(getString(R.string.files_text));
         textBtn.setOnClickListener(v -> probe(2));
         LinearLayout probeRow = new LinearLayout(this);
         probeRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -314,10 +427,10 @@ public final class GrantActivity extends Activity {
         probeGap.leftMargin = dp(8);
         probeRow.addView(before, probeHalf);
         probeRow.addView(afterBtn, probeGap);
-        root.addView(probeRow);
-        Button popBefore = quiet("Срез окон");
+        box.addView(probeRow);
+        Button popBefore = quiet(getString(R.string.windows_snapshot));
         popBefore.setOnClickListener(v -> probe(3));
-        Button popAfter = quiet("Дифф окон");
+        Button popAfter = quiet(getString(R.string.windows_diff));
         popAfter.setOnClickListener(v -> probe(4));
         LinearLayout popRow = new LinearLayout(this);
         popRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -326,60 +439,31 @@ public final class GrantActivity extends Activity {
         LinearLayout.LayoutParams popRowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         popRowLp.topMargin = dp(8);
-        popRow.addView(popBefore, probeHalf);
+        popRow.addView(popBefore, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         popRow.addView(popAfter, popGap);
-        root.addView(popRow, popRowLp);
+        box.addView(popRow, popRowLp);
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         textLp.topMargin = dp(8);
         textLp.bottomMargin = dp(8);
-        root.addView(textBtn, textLp);
+        box.addView(textBtn, textLp);
 
-        // About footer
         View divider = new View(this);
-        divider.setBackgroundColor(Look.muted);
+        divider.setBackgroundColor(Look.line);
         LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        divLp.topMargin = dp(16);
+        divLp.topMargin = dp(12);
         divLp.bottomMargin = dp(8);
-        root.addView(divider, divLp);
+        box.addView(divider, divLp);
         TextView about = text(getString(R.string.app_name) + " • " + BuildConfig.VERSION_NAME, 13, false, Look.muted);
         about.setGravity(android.view.Gravity.CENTER);
         about.setPadding(0, dp(4), 0, dp(2));
-        root.addView(about);
-        TextView github = text("Ссылка: " + getString(R.string.github), 13, true, Look.accent);
-        github.setGravity(android.view.Gravity.CENTER);
-        github.setOnClickListener(v -> {
-            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-            intent.setData(android.net.Uri.parse("https://github.com/nickstokes215/apps-permissions"));
-            startActivity(intent);
-        });
-        root.addView(github);
+        box.addView(about);
+        box.addView(githubLine());
         TextView author = text(getString(R.string.author), 12, false, Look.muted);
         author.setGravity(android.view.Gravity.CENTER);
-        author.setPadding(0, dp(2), 0, dp(12));
-        root.addView(author);
-        ScrollView page = new ScrollView(this);
-        page.setFillViewport(true);
-        page.addView(root);
-        setContentView(page);
-        Screen.apply(this, page);
-        search.addTextChangedListener(new android.text.TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                query = s == null ? "" : s.toString().trim().toLowerCase(Locale.ROOT);
-                show();
-            }
-
-            @Override
-            public void afterTextChanged(android.text.Editable s) {
-            }
-        });
-        loadApps();
-        show();
+        author.setPadding(0, dp(2), 0, dp(16));
+        box.addView(author);
+        return box;
     }
 
     /** Список и лог крутятся сами. У края жест отдаётся странице, чтобы домотать до диагностики. */
@@ -465,28 +549,36 @@ public final class GrantActivity extends Activity {
             return;
         }
         granting = true;
-        termLog.setLength(0);
-        term.setText("");
+        mirrorFile = on("opt_logfile");
         String script;
         String done;
+        String title;
         if (mode == 4) {
             script = popupProbe(true);
             done = "Дифф окон готов";
+            title = "дифф окон";
         } else if (mode == 3) {
             script = popupProbe(false);
             done = "Срез окон готов";
+            title = "срез окон";
         } else if (mode == 2) {
             script = probeText();
             done = "Текст файлов готов";
+            title = "текст файлов";
         } else if (mode == 1) {
             script = probeAfter();
             done = "Сравнение готово";
+            title = "что изменилось";
         } else {
             script = probeBefore();
             done = "Срез до готов";
+            title = "срез батареи";
         }
+        markLog(title);
+        final String body = script;
         new Thread(() -> {
-            String error = execRoot(script);
+            String error = execRoot(body);
+            drainFile();
             runOnUiThread(() -> {
                 granting = false;
                 if (error != null) {
@@ -699,19 +791,27 @@ public final class GrantActivity extends Activity {
             return;
         }
         granting = true;
-        termLog.setLength(0);
-        term.setText("");
-        boolean battery = !"0".equals(TargetStore.get(this, BATTERY, "1"));
+        mirrorFile = on("opt_logfile");
+        Toast.makeText(this, getString(R.string.toast_started), Toast.LENGTH_SHORT).show();
+        scrollToTerm();
+        markLog("выдача");
+        boolean battery = on(BATTERY);
         String script = script(battery);
         new Thread(() -> {
             String error = execRoot(script);
+            drainFile();
             runOnUiThread(() -> {
                 granting = false;
                 if (error != null) {
                     appendTerm(error + "\n");
+                    if (mirrorFile) {
+                        synchronized (fileBuf) {
+                            fileBuf.append(error).append('\n');
+                        }
+                        drainFile();
+                    }
                     Toast.makeText(this, "Выдача не запустилась", Toast.LENGTH_LONG).show();
                 } else {
-                    // mark as previously processed
                     previously.addAll(picked);
                     StringBuilder sb = new StringBuilder();
                     for (String s : previously) {
@@ -719,9 +819,9 @@ public final class GrantActivity extends Activity {
                         sb.append(s);
                     }
                     TargetStore.put(this, "grant_previously", sb.toString());
-                    Toast.makeText(this, "Выдача закончена", Toast.LENGTH_LONG).show();
                     show();
                 }
+                showSummary();
             });
         }).start();
     }
@@ -743,6 +843,16 @@ public final class GrantActivity extends Activity {
         out.append("ok=0\nbad=0\nsysdead=0\nseq=0\n");
         out.append("echo \"id $(id 2>/dev/null)\"\n");
         out.append("echo \"ctx $(id -Z 2>/dev/null || true)\"\n");
+        out.append("echo \"OPTS обычные:").append(on("opt_runtime") ? "да" : "нет")
+                .append(" спец:").append(on("opt_special") ? "да" : "нет")
+                .append(" батарея:").append(battery ? "да" : "нет")
+                .append(" простой:").append(on("opt_idle") ? "да" : "нет")
+                .append(" окна:").append(on("opt_popup") ? "да" : "нет")
+                .append(" уведомления:").append(on("opt_listener") ? "да" : "нет")
+                .append(" доступность:").append(on("opt_access") ? "да" : "нет")
+                .append(" vpn:").append(on("opt_vpn") ? "да" : "нет")
+                .append(" админ:").append(on("opt_admin") ? "да" : "нет")
+                .append("\"\n");
         out.append("hitone() {\n");
         out.append("  got=$(cmd appops get --user 0 \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
         out.append("  ugot=$(cmd appops get --user 0 --uid \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
@@ -876,7 +986,7 @@ public final class GrantActivity extends Activity {
                 out.append("echo \"SKIP ").append(pkg).append(" пакета нет, галочку снимаю\"\n");
                 continue;
             }
-            if (info != null && info.requestedPermissions != null) {
+            if (on("opt_runtime") && info.requestedPermissions != null) {
                 for (int i = 0; i < info.requestedPermissions.length; i++) {
                     String perm = info.requestedPermissions[i];
                     if (!safePerm(perm)) {
@@ -906,6 +1016,9 @@ public final class GrantActivity extends Activity {
             }
             out.append("req=\"").append(requested).append("\"\n");
             for (int i = 0; i < OPS.length; i++) {
+                if (!wantOp(OPS[i][0])) {
+                    continue;
+                }
                 out.append("force ").append(pkg).append(' ')
                         .append(OPS[i][0]).append(' ')
                         .append(OPS[i][1]).append(' ')
@@ -913,6 +1026,9 @@ public final class GrantActivity extends Activity {
             }
             out.append("echo \"VERIFY ").append(pkg).append("\"\n");
             for (int i = 0; i < OPS.length; i++) {
+                if (!wantOp(OPS[i][0])) {
+                    continue;
+                }
                 out.append("if hit ").append(pkg).append(' ')
                         .append(OPS[i][0]).append(' ')
                         .append(OPS[i][1])
@@ -928,7 +1044,7 @@ public final class GrantActivity extends Activity {
                 }
                 out.append("fi\n");
             }
-            if (info != null && info.services != null) {
+            if (on("opt_listener") && info.services != null) {
                 for (int i = 0; i < info.services.length; i++) {
                     ServiceInfo service = info.services[i];
                     if (service == null || service.permission == null
@@ -949,7 +1065,7 @@ public final class GrantActivity extends Activity {
                             .append("\"; echo \"CHECK listener дописал ").append(component).append("\";; esac\n");
                 }
             }
-            if (info != null && info.services != null) {
+            if (on("opt_access") && info.services != null) {
                 for (int i = 0; i < info.services.length; i++) {
                     ServiceInfo access = info.services[i];
                     if (access == null || access.permission == null
@@ -975,7 +1091,7 @@ public final class GrantActivity extends Activity {
                             .append(". Команда прошла, прошивка список не приняла.\";; esac\n");
                 }
             }
-            if (info != null && info.receivers != null) {
+            if (on("opt_admin") && info.receivers != null) {
                 for (int i = 0; i < info.receivers.length; i++) {
                     android.content.pm.ActivityInfo receiver = info.receivers[i];
                     if (receiver == null || receiver.permission == null
@@ -988,27 +1104,33 @@ public final class GrantActivity extends Activity {
                     out.append("runtry dpm set-active-admin --user 0 ").append(component).append("\n");
                 }
             }
-            out.append("echo \"+ спецдоступ ").append(pkg).append("\"\n");
-            out.append("runtry cmd notification allow_dnd ").append(pkg).append("\n");
-            out.append("runtry pm grant --user 0 ").append(pkg)
-                    .append(" android.permission.ACCESS_NOTIFICATION_POLICY\n");
-            out.append("uid=$(cmd package list packages -U --user 0 ").append(pkg)
-                    .append(" | sed -n 's/.*uid://p' | tr -d '[:space:]')\n");
-            out.append("if [ -n \"$uid\" ]; then echo \"+ безлимит трафика uid $uid\"; ");
-            out.append("runtry cmd netpolicy add restrict-background-whitelist \"$uid\"; fi\n");
-            out.append("echo \"+ простой ").append(pkg).append(" снять галочку\"\n");
-            out.append("runtry cmd appops set --user 0 ").append(pkg)
-                    .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
-            out.append("runtry cmd appops set --user 0 --uid ").append(pkg)
-                    .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
-            out.append("runtry appops set ").append(pkg)
-                    .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
-            out.append("runtry appops set --uid ").append(pkg)
-                    .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
-            out.append("runtry cmd app_hibernation set-state --user 0 ").append(pkg).append(" false\n");
-            out.append("idle=$(cmd appops get --user 0 ").append(pkg)
-                    .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED 2>&1 | tr '\\n' ' ')\n");
-            out.append("echo \"CHECK простой ").append(pkg).append(" $idle\"\n");
+            if (on("opt_listener")) {
+                out.append("echo \"+ спецдоступ ").append(pkg).append("\"\n");
+                out.append("runtry cmd notification allow_dnd ").append(pkg).append("\n");
+                out.append("runtry pm grant --user 0 ").append(pkg)
+                        .append(" android.permission.ACCESS_NOTIFICATION_POLICY\n");
+            }
+            if (on("opt_special")) {
+                out.append("uid=$(cmd package list packages -U --user 0 ").append(pkg)
+                        .append(" | sed -n 's/.*uid://p' | tr -d '[:space:]')\n");
+                out.append("if [ -n \"$uid\" ]; then echo \"+ безлимит трафика uid $uid\"; ");
+                out.append("runtry cmd netpolicy add restrict-background-whitelist \"$uid\"; fi\n");
+            }
+            if (on("opt_idle")) {
+                out.append("echo \"+ простой ").append(pkg).append(" снять галочку\"\n");
+                out.append("runtry cmd appops set --user 0 ").append(pkg)
+                        .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
+                out.append("runtry cmd appops set --user 0 --uid ").append(pkg)
+                        .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
+                out.append("runtry appops set ").append(pkg)
+                        .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
+                out.append("runtry appops set --uid ").append(pkg)
+                        .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
+                out.append("runtry cmd app_hibernation set-state --user 0 ").append(pkg).append(" false\n");
+                out.append("idle=$(cmd appops get --user 0 ").append(pkg)
+                        .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED 2>&1 | tr '\\n' ' ')\n");
+                out.append("echo \"CHECK простой ").append(pkg).append(" $idle\"\n");
+            }
             if (battery) {
                 out.append("echo \"+ батарея ").append(pkg).append("\"\n");
                 out.append("runtry dumpsys deviceidle whitelist +").append(pkg).append("\n");
@@ -1135,6 +1257,16 @@ public final class GrantActivity extends Activity {
                         int n;
                         while ((n = in.read(buf)) >= 0) {
                             String chunk = new String(buf, 0, n, StandardCharsets.UTF_8);
+                            if (mirrorFile && chunk.length() > 0) {
+                                boolean flush = false;
+                                synchronized (fileBuf) {
+                                    fileBuf.append(chunk);
+                                    flush = fileBuf.length() > 48000;
+                                }
+                                if (flush) {
+                                    drainFile();
+                                }
+                            }
                             runOnUiThread(() -> appendTerm(chunk));
                         }
                     } catch (Throwable ignored) {
@@ -1220,6 +1352,403 @@ public final class GrantActivity extends Activity {
         String pkg;
         String label;
         boolean system;
+    }
+
+    private Switch opt(String label, String key) {
+        Switch view = toggle(label, on(key));
+        view.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, key, checked ? "1" : "0"));
+        return view;
+    }
+
+    /** Пустая запись в настройках значит «включено», как и отсутствие ключа. */
+    private boolean on(String key) {
+        return !"0".equals(TargetStore.get(this, key, "1"));
+    }
+
+    /** Окна из фона и VPN — отдельные тумблеры. Остальные режимы appops идут пачкой «Специальный доступ». */
+    private boolean wantOp(String name) {
+        if ("BACKGROUND_START_ACTIVITY".equals(name)) {
+            return on("opt_popup");
+        }
+        if ("ACTIVATE_VPN".equals(name)) {
+            return on("opt_vpn");
+        }
+        return on("opt_special");
+    }
+
+    private TextView githubLine() {
+        String prefix = getString(R.string.link_prefix);
+        String word = getString(R.string.github);
+        SpannableString span = new SpannableString(prefix + word);
+        span.setSpan(new ClickableSpan() {
+            @Override
+            public void onClick(View widget) {
+                startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://github.com/nickstokes215/apps-permissions")));
+            }
+
+            @Override
+            public void updateDrawState(TextPaint paint) {
+                paint.setColor(Look.text);
+                paint.setUnderlineText(true);
+            }
+        }, prefix.length(), prefix.length() + word.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        TextView view = text("", 13, false, Look.text);
+        view.setText(span);
+        view.setMovementMethod(LinkMovementMethod.getInstance());
+        view.setHighlightColor(Color.TRANSPARENT);
+        view.setGravity(android.view.Gravity.CENTER);
+        return view;
+    }
+
+    private String stamp() {
+        return new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date());
+    }
+
+    private void markLog(String title) {
+        String header = "\n==== " + stamp() + "  " + title + " ====\n";
+        appendTerm(header);
+        if (mirrorFile) {
+            synchronized (fileBuf) {
+                fileBuf.append(header);
+            }
+        }
+    }
+
+    private void scrollToTerm() {
+        if (page == null || termScroll == null) {
+            return;
+        }
+        page.post(() -> page.smoothScrollTo(0, Math.max(0, topInPage(termScroll) - dp(8))));
+    }
+
+    /** На телефоне список ужимается так, чтобы снизу было видно слово «Диагностика». */
+    private void fitList() {
+        if (page == null || list == null || diagAnchor == null || Screen.twoColumns(this)) {
+            return;
+        }
+        int viewport = page.getHeight();
+        if (viewport < dp(240)) {
+            return;
+        }
+        int listY = topInPage(list);
+        int diagY = topInPage(diagAnchor);
+        int listH = list.getHeight();
+        if (listH <= 0 || diagY <= listY) {
+            return;
+        }
+        int chrome = diagY - listY - listH;
+        int desired = viewport - dp(72) - listY - chrome;
+        if (desired < dp(180)) {
+            desired = dp(180);
+        }
+        ViewGroup.LayoutParams lp = list.getLayoutParams();
+        if (Math.abs(lp.height - desired) > dp(8)) {
+            lp.height = desired;
+            list.setLayoutParams(lp);
+        }
+    }
+
+    private int topInPage(View target) {
+        if (page == null || target == null) {
+            return 0;
+        }
+        View content = page.getChildAt(0);
+        int y = 0;
+        View cursor = target;
+        while (cursor != null && cursor != content && cursor != page) {
+            y += cursor.getTop();
+            if (!(cursor.getParent() instanceof View)) {
+                break;
+            }
+            cursor = (View) cursor.getParent();
+        }
+        return y;
+    }
+
+    private void loadStatus() {
+        new Thread(() -> {
+            String out = captureSu(statusScript(), 8);
+            runOnUiThread(() -> applyStatus(out));
+        }).start();
+    }
+
+    private String statusScript() {
+        return "set +e\n"
+                + "id; echo\n"
+                + "if ls /data/adb/modules 2>/dev/null | grep -qi lsposed; then echo LSPOSED_DIR; fi\n"
+                + "DB=/data/adb/lspd/config/modules_config.db\n"
+                + "if [ -f \"$DB\" ]; then echo LSPD_DB; fi\n"
+                + "if command -v sqlite3 >/dev/null 2>&1 && [ -f \"$DB\" ]; then\n"
+                + "  en=$(sqlite3 \"$DB\" \"select enabled from modules where module_pkg_name='ru.nickstokes215.appspermissions' limit 1;\" 2>/dev/null | tr -d '[:space:]')\n"
+                + "  echo \"MODULE_DB ${en:-пусто}\"\n"
+                + "  if [ \"$en\" = \"1\" ]; then echo MODULE_ON; fi\n"
+                + "fi\n"
+                + "settings put global s1p_grant_out WAIT\n"
+                + "settings put global s1p_grant \"PING x x allow 7\"\n"
+                + "i=0\n"
+                + "while [ \"$i\" -lt 14 ]; do\n"
+                + "  got=$(settings get global s1p_grant_out 2>/dev/null)\n"
+                + "  case \"$got\" in OK*) echo \"XPOSED_BRIDGE $got\"; break;; esac\n"
+                + "  i=$((i+1))\n"
+                + "  sleep 0.12\n"
+                + "done\n"
+                + "exit 0\n";
+    }
+
+    private void applyStatus(String out) {
+        if (statusView == null) {
+            return;
+        }
+        if (out == null) {
+            statusView.setText("Root: нет    ·    Xposed: не проверен");
+            statusView.setTextColor(Look.accent);
+            return;
+        }
+        boolean root = out.contains("uid=0");
+        boolean bridge = out.contains("XPOSED_BRIDGE");
+        boolean lsposed = out.contains("LSPOSED_DIR") || out.contains("LSPD_DB");
+        String xposed;
+        if (bridge) {
+            xposed = "Xposed: активен";
+        } else if (out.contains("MODULE_ON")) {
+            xposed = "Xposed: модуль включён, мост молчит";
+        } else if (lsposed) {
+            xposed = "Xposed: стоит, мост молчит";
+        } else {
+            xposed = "Xposed: не найден";
+        }
+        statusView.setText((root ? "Root: есть" : "Root: нет") + "    ·    " + xposed);
+        if (root && bridge) {
+            statusView.setTextColor(Color.parseColor("#8FBF8F"));
+        } else if (!root) {
+            statusView.setTextColor(Look.accent);
+        } else {
+            statusView.setTextColor(Color.parseColor("#E0B15A"));
+        }
+    }
+
+    private String captureSu(String script, int timeoutSec) {
+        String[] bins = {
+                "su",
+                "/system/bin/su",
+                "/debug_ramdisk/su",
+                "/data/adb/ksu/bin/su",
+                "/data/adb/magisk/su"
+        };
+        for (int i = 0; i < bins.length; i++) {
+            try {
+                Process process = new ProcessBuilder(bins[i]).redirectErrorStream(true).start();
+                StringBuilder buf = new StringBuilder();
+                Thread reader = new Thread(() -> {
+                    try {
+                        byte[] raw = new byte[1024];
+                        java.io.InputStream in = process.getInputStream();
+                        int n;
+                        while ((n = in.read(raw)) >= 0) {
+                            buf.append(new String(raw, 0, n, StandardCharsets.UTF_8));
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                });
+                reader.start();
+                java.io.OutputStream raw = process.getOutputStream();
+                raw.write(script.getBytes(StandardCharsets.UTF_8));
+                raw.write('\n');
+                raw.flush();
+                raw.close();
+                boolean finished = process.waitFor(timeoutSec, java.util.concurrent.TimeUnit.SECONDS);
+                reader.join(1500);
+                if (!finished) {
+                    process.destroyForcibly();
+                    continue;
+                }
+                if (process.exitValue() == 0) {
+                    return buf.toString();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private void drainFile() {
+        if (!mirrorFile) {
+            return;
+        }
+        String data;
+        synchronized (fileBuf) {
+            if (fileBuf.length() == 0) {
+                return;
+            }
+            data = fileBuf.toString();
+            fileBuf.setLength(0);
+        }
+        synchronized (fileLock) {
+            writeLogFile(data);
+        }
+    }
+
+    private void writeLogFile(String data) {
+        if (data == null || data.length() == 0) {
+            return;
+        }
+        String b64 = Base64.encodeToString(data.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+        String script = "mkdir -p /sdcard/Backup\n"
+                + "printf '%s' '" + b64 + "' | base64 -d >> " + LOG_FILE + "\n"
+                + "chmod 0644 " + LOG_FILE + " >/dev/null 2>&1 || true\n"
+                + "exit 0\n";
+        String out = captureSu(script, 25);
+        if ((out == null || out.contains("not found") || out.contains("base64:")) && !fileErrorTold) {
+            fileErrorTold = true;
+            String why = out == null ? "root не записал файл" : out.trim();
+            runOnUiThread(() -> appendTerm("Файл лога не записался: " + why + "\n"));
+        }
+    }
+
+    private void showSummary() {
+        ScrollView scroll = new ScrollView(this);
+        TextView body = text(summarize(termLog.toString()), 14, false, Look.text);
+        body.setPadding(dp(16), dp(12), dp(16), dp(8));
+        scroll.addView(body);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(Look.bg);
+        TextView title = text(getString(R.string.summary_title), 18, true, Look.text);
+        title.setPadding(dp(16), dp(14), dp(16), dp(4));
+        box.addView(title);
+        int h = (int) (getResources().getDisplayMetrics().heightPixels * 0.55f);
+        box.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h));
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(box).create();
+        Button close = button(getString(R.string.summary_close));
+        close.setOnClickListener(v -> dialog.dismiss());
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        btnLp.leftMargin = dp(16);
+        btnLp.rightMargin = dp(16);
+        btnLp.bottomMargin = dp(12);
+        box.addView(close, btnLp);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Look.bg));
+        }
+    }
+
+    private String summarize(String log) {
+        if (log == null) {
+            log = "";
+        }
+        int verifyOk = 0;
+        int verifyFail = 0;
+        int pmOk = 0;
+        ArrayList<String> fails = new ArrayList<String>();
+        int accessOk = 0;
+        int accessBad = 0;
+        boolean idleOk = false;
+        boolean whitelist = false;
+        boolean whitelistNo = false;
+        boolean oxygenWrote = log.contains("OXYGEN записал");
+        boolean oxygenAlready = log.contains("OXYGEN уже");
+        String[] lines = log.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            if (line.startsWith("VERIFY OK ")) {
+                verifyOk++;
+            } else if (line.startsWith("VERIFY FAIL ")) {
+                verifyFail++;
+                if (fails.size() < 14) {
+                    fails.add(plainFail(line.substring("VERIFY FAIL ".length()).trim()));
+                }
+            } else if (line.startsWith("OK pm ")) {
+                pmOk++;
+            } else if (line.contains("CHECK accessibility в списке")) {
+                accessOk++;
+            } else if (line.contains("CHECK accessibility НЕ в списке")) {
+                accessBad++;
+            } else if (line.startsWith("CHECK простой ") && line.contains("ignore")) {
+                idleOk = true;
+            } else if (line.startsWith("CHECK whitelist ") && line.endsWith(" да")) {
+                whitelist = true;
+            } else if (line.startsWith("CHECK whitelist ") && line.endsWith(" нет")) {
+                whitelistNo = true;
+            }
+        }
+        StringBuilder msg = new StringBuilder();
+        msg.append("Время: ").append(stamp()).append("\n\n");
+        msg.append("Что просили:\n");
+        if (on("opt_runtime")) msg.append("• обычные разрешения\n");
+        if (on("opt_special")) msg.append("• специальный доступ\n");
+        if (on(BATTERY)) msg.append("• снять энергосбережение\n");
+        if (on("opt_idle")) msg.append("• не останавливать при простое\n");
+        if (on("opt_popup")) msg.append("• всплывающие окна из фона\n");
+        if (on("opt_listener")) msg.append("• уведомления устройства\n");
+        if (on("opt_access")) msg.append("• сервис специальных возможностей\n");
+        if (on("opt_vpn")) msg.append("• режим VPN\n");
+        if (on("opt_admin")) msg.append("• администратор устройства\n");
+        msg.append("\nЧто получилось:\n");
+        if (on("opt_runtime")) {
+            msg.append("• Обычные разрешения: без ошибки прошло ").append(pmOk).append(".\n");
+        }
+        if (on("opt_special") || on("opt_popup") || on("opt_vpn")) {
+            msg.append("• Специальные режимы: встало ").append(verifyOk)
+                    .append(", не встало ").append(verifyFail).append(".\n");
+        }
+        if (on("opt_access")) {
+            if (accessBad == 0 && accessOk > 0) {
+                msg.append("• Сервис специальных возможностей: включён.\n");
+            } else if (accessOk == 0 && accessBad == 0) {
+                msg.append("• Сервис специальных возможностей: у выбранных приложений своей службы нет, включать было нечего.\n");
+            } else {
+                msg.append("• Сервис специальных возможностей: список система не приняла.\n");
+            }
+        }
+        if (on("opt_idle")) {
+            msg.append(idleOk
+                    ? "• Простой: галочка снята.\n"
+                    : "• Простой: подтверждения в логе нет.\n");
+        }
+        if (on(BATTERY)) {
+            if (whitelist && (oxygenWrote || oxygenAlready)) {
+                msg.append("• Энергосбережение: белый список есть, запись Oxygen на месте.\n");
+            } else if (whitelist) {
+                msg.append("• Энергосбережение: белый список Android есть. Страницу Oxygen сверь в логе.\n");
+            } else if (whitelistNo) {
+                msg.append("• Энергосбережение: в белом списке пакета нет.\n");
+            } else {
+                msg.append("• Энергосбережение: в этом проходе подтверждения не видно.\n");
+            }
+        }
+        if (fails.isEmpty() && accessBad == 0 && !log.contains("Root не дан") && !log.contains("system нет ответа")) {
+            msg.append("\nОтказов по проверке нет.\n");
+        }
+        if (!fails.isEmpty()) {
+            msg.append("\nНе встало:\n");
+            for (int i = 0; i < fails.size(); i++) {
+                msg.append("• ").append(fails.get(i)).append("\n");
+            }
+            if (verifyFail > fails.size()) {
+                msg.append("• и ещё ").append(verifyFail - fails.size()).append("\n");
+            }
+        }
+        if (log.contains("Root не дан")) {
+            msg.append("\nRoot не дан. Разреши пакет в KernelSU. Строка статуса сверху как раз про это.\n");
+        } else if (log.contains("system нет ответа")) {
+            msg.append("\nМост молчит. В LSPosed нужна галочка на пакет android и перезагрузка.\n");
+        }
+        if (on("opt_logfile")) {
+            msg.append("\nТот же текст дописан в файл:\n").append(LOG_FILE)
+                    .append("\nОчистка окна этот файл не стирает.\n");
+        }
+        msg.append("\nПодробности в терминале. Окно закрывается кнопкой ниже.");
+        return msg.toString();
+    }
+
+    private static String plainFail(String line) {
+        String text = line;
+        text = text.replace(" в манифесте нет, пункта в Настройках не будет", " — в манифесте нет, пункта не будет");
+        text = text.replace(" в манифесте есть, режим остался default", " — в манифесте есть, но режим не закрепился");
+        text = text.replace(" это режим appops, не пункт манифеста. Запись осталась default.", " — режим не закрепился");
+        return text;
     }
 
     private void showDiagnostics() {
