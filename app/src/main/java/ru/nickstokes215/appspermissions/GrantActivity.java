@@ -84,6 +84,7 @@ public final class GrantActivity extends Activity {
 
     private final ArrayList<Row> all = new ArrayList<Row>();
     private final HashSet<String> picked = new HashSet<String>();
+    private final HashSet<String> previously = new HashSet<String>();
     private ListView list;
     private BaseAdapter adapter;
     private TextView term;
@@ -102,6 +103,12 @@ public final class GrantActivity extends Activity {
             TargetStore.put(this, "grant_cleared_373", "1");
         }
         loadPicked();
+        String prev = TargetStore.get(this, "grant_previously", "");
+        if (prev.length() > 0) {
+            for (String s : prev.split(",")) {
+                if (s.length() > 0) previously.add(s);
+            }
+        }
         int pad = dp(16);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -115,11 +122,7 @@ public final class GrantActivity extends Activity {
         TextView titleView = text(getString(R.string.title), 22, true, Look.text);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         topBar.addView(titleView, titleLp);
-        Button diagBtn = button(getString(R.string.diagnostics_button));
-        diagBtn.setOnClickListener(v -> showDiagnostics());
-        LinearLayout.LayoutParams diagLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        diagLp.leftMargin = dp(8);
-        topBar.addView(diagBtn, diagLp);
+
         root.addView(topBar);
         TextView lead = text("Отметь приложения и нажми «Выдать выбранным». Красные кнопки выдают обычные разрешения, специальный доступ и, если включено, снимают энергосбережение. Сюда же входит режим VPN: appops ACTIVATE_VPN, не разрешение MANAGE_VPN. Для проверки поставь «Тестовое приложение». Серо-синие кнопки внизу права не меняют.", 13, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(8));
@@ -133,6 +136,12 @@ public final class GrantActivity extends Activity {
         Switch battery = toggle("Снять энергосбережение", !"0".equals(TargetStore.get(this, BATTERY, "1")));
         battery.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, BATTERY, checked ? "1" : "0"));
         root.addView(battery);
+        Switch remember = toggle("Помнить выбранные", !"0".equals(TargetStore.get(this, "grant_remember", "1")));
+        remember.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, "grant_remember", checked ? "1" : "0"));
+        root.addView(remember);
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         EditText search = new EditText(this);
         search.setHint(getString(R.string.search_hint));
         search.setSingleLine(true);
@@ -140,7 +149,18 @@ public final class GrantActivity extends Activity {
         search.setHintTextColor(Look.muted);
         search.setBackgroundColor(Look.card);
         search.setPadding(dp(12), dp(10), dp(12), dp(10));
-        root.addView(search);
+        LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        searchRow.addView(search, searchLp);
+        Button clearSearch = new Button(this);
+        clearSearch.setText("×");
+        clearSearch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        clearSearch.setTextColor(Look.muted);
+        clearSearch.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        clearSearch.setOnClickListener(v -> search.setText(""));
+        LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clearLp.leftMargin = dp(4);
+        searchRow.addView(clearSearch, clearLp);
+        root.addView(searchRow);
         Button run = button(getString(R.string.grant_selected));
         run.setOnClickListener(v -> grant());
         Button clear = button(getString(R.string.clear));
@@ -150,6 +170,12 @@ public final class GrantActivity extends Activity {
         clearBg.setCornerRadius(dp(24));
         clear.setBackground(clearBg);
         clear.setOnClickListener(v -> {
+            if ("1".equals(TargetStore.get(this, "grant_remember", "1"))) {
+                // keep previously
+            } else {
+                previously.clear();
+                TargetStore.put(this, "grant_previously", "");
+            }
             picked.clear();
             save();
             show();
@@ -211,6 +237,9 @@ public final class GrantActivity extends Activity {
                 name.setSingleLine(true);
                 name.setEllipsize(TextUtils.TruncateAt.END);
                 TextView pkg = text(row.pkg, 12, false, Look.muted);
+                if (previously.contains(row.pkg)) {
+                    pkg.setText(row.pkg + "  • ранее");
+                }
                 pkg.setSingleLine(true);
                 pkg.setEllipsize(TextUtils.TruncateAt.END);
                 textCol.addView(name);
@@ -314,9 +343,11 @@ public final class GrantActivity extends Activity {
         divLp.bottomMargin = dp(8);
         root.addView(divider, divLp);
         TextView about = text(getString(R.string.app_name) + " • " + BuildConfig.VERSION_NAME, 13, false, Look.muted);
+        about.setGravity(android.view.Gravity.CENTER);
         about.setPadding(0, dp(4), 0, dp(2));
         root.addView(about);
-        TextView github = text(getString(R.string.github), 13, true, Look.accent);
+        TextView github = text("Ссылка: " + getString(R.string.github), 13, true, Look.accent);
+        github.setGravity(android.view.Gravity.CENTER);
         github.setOnClickListener(v -> {
             android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
             intent.setData(android.net.Uri.parse("https://github.com/nickstokes215/apps-permissions"));
@@ -324,6 +355,7 @@ public final class GrantActivity extends Activity {
         });
         root.addView(github);
         TextView author = text(getString(R.string.author), 12, false, Look.muted);
+        author.setGravity(android.view.Gravity.CENTER);
         author.setPadding(0, dp(2), 0, dp(12));
         root.addView(author);
         ScrollView page = new ScrollView(this);
@@ -679,7 +711,16 @@ public final class GrantActivity extends Activity {
                     appendTerm(error + "\n");
                     Toast.makeText(this, "Выдача не запустилась", Toast.LENGTH_LONG).show();
                 } else {
+                    // mark as previously processed
+                    previously.addAll(picked);
+                    StringBuilder sb = new StringBuilder();
+                    for (String s : previously) {
+                        if (sb.length() > 0) sb.append(",");
+                        sb.append(s);
+                    }
+                    TargetStore.put(this, "grant_previously", sb.toString());
                     Toast.makeText(this, "Выдача закончена", Toast.LENGTH_LONG).show();
+                    show();
                 }
             });
         }).start();
