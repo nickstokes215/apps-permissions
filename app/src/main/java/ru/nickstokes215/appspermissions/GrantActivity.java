@@ -926,7 +926,12 @@ public final class GrantActivity extends Activity {
                             .append(component)
                             .append("\" ;; esac\n");
                     out.append("settings put secure accessibility_enabled 1\n");
-                    out.append("echo \"CHECK accessibility \$(settings get secure enabled_accessibility_services | grep -c \"$component\" || echo 0)\"\n");
+                    out.append("chk=$(settings get secure enabled_accessibility_services); ");
+                    out.append("case \":$chk:\" in *:")
+                            .append(component)
+                            .append(":*) echo \"CHECK accessibility в списке ").append(component).append("\";; ");
+                    out.append("*) echo \"CHECK accessibility НЕ в списке ").append(component)
+                            .append(". Команда прошла, прошивка список не приняла.\";; esac\n");
                 }
             }
             if (info != null && info.receivers != null) {
