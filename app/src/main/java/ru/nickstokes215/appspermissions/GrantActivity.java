@@ -107,7 +107,20 @@ public final class GrantActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Look.bg);
         root.setPadding(dp(8), pad, dp(8), 0);
-        root.addView(text("Выдача привилегий", 22, true, Look.text));
+        // Top bar with title and diagnostics button
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        topBar.setPadding(0, 0, 0, dp(4));
+        TextView titleView = text(getString(R.string.title), 22, true, Look.text);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        topBar.addView(titleView, titleLp);
+        Button diagBtn = button(getString(R.string.diagnostics_button));
+        diagBtn.setOnClickListener(v -> showDiagnostics());
+        LinearLayout.LayoutParams diagLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        diagLp.leftMargin = dp(8);
+        topBar.addView(diagBtn, diagLp);
+        root.addView(topBar);
         TextView lead = text("Отметь приложения и нажми «Выдать выбранным». Красные кнопки выдают обычные разрешения, специальный доступ и, если включено, снимают энергосбережение. Сюда же входит режим VPN: appops ACTIVATE_VPN, не разрешение MANAGE_VPN. Для проверки поставь «Тестовое приложение». Серо-синие кнопки внизу права не меняют.", 13, false, Look.body);
         lead.setPadding(0, dp(8), 0, dp(8));
         root.addView(lead);
@@ -121,16 +134,16 @@ public final class GrantActivity extends Activity {
         battery.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, BATTERY, checked ? "1" : "0"));
         root.addView(battery);
         EditText search = new EditText(this);
-        search.setHint("Поиск");
+        search.setHint(getString(R.string.search_hint));
         search.setSingleLine(true);
         search.setTextColor(Look.text);
         search.setHintTextColor(Look.muted);
         search.setBackgroundColor(Look.card);
         search.setPadding(dp(12), dp(10), dp(12), dp(10));
         root.addView(search);
-        Button run = button("Выдать выбранным");
+        Button run = button(getString(R.string.grant_selected));
         run.setOnClickListener(v -> grant());
-        Button clear = button("Снять все галочки");
+        Button clear = button(getString(R.string.clear));
         clear.setTextColor(Look.text);
         GradientDrawable clearBg = new GradientDrawable();
         clearBg.setColor(Look.card);
@@ -292,6 +305,27 @@ public final class GrantActivity extends Activity {
         textLp.topMargin = dp(8);
         textLp.bottomMargin = dp(8);
         root.addView(textBtn, textLp);
+
+        // About footer
+        View divider = new View(this);
+        divider.setBackgroundColor(Look.muted);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        divLp.topMargin = dp(16);
+        divLp.bottomMargin = dp(8);
+        root.addView(divider, divLp);
+        TextView about = text(getString(R.string.app_name) + " • " + BuildConfig.VERSION_NAME, 13, false, Look.muted);
+        about.setPadding(0, dp(4), 0, dp(2));
+        root.addView(about);
+        TextView github = text(getString(R.string.github), 13, true, Look.accent);
+        github.setOnClickListener(v -> {
+            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+            intent.setData(android.net.Uri.parse("https://github.com/nickstokes215/apps-permissions"));
+            startActivity(intent);
+        });
+        root.addView(github);
+        TextView author = text(getString(R.string.author), 12, false, Look.muted);
+        author.setPadding(0, dp(2), 0, dp(12));
+        root.addView(author);
         ScrollView page = new ScrollView(this);
         page.setFillViewport(true);
         page.addView(root);
@@ -892,6 +926,7 @@ public final class GrantActivity extends Activity {
                             .append(component)
                             .append("\" ;; esac\n");
                     out.append("settings put secure accessibility_enabled 1\n");
+                    out.append("echo \"CHECK accessibility \$(settings get secure enabled_accessibility_services | grep -c \"$component\" || echo 0)\"\n");
                 }
             }
             if (info != null && info.receivers != null) {
@@ -1140,4 +1175,28 @@ public final class GrantActivity extends Activity {
         String label;
         boolean system;
     }
+
+    private void showDiagnostics() {
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this);
+        builder.setTitle(getString(R.string.diagnostics));
+        LinearLayout diagRoot = new LinearLayout(this);
+        diagRoot.setOrientation(LinearLayout.VERTICAL);
+        diagRoot.setPadding(dp(12), dp(8), dp(12), dp(8));
+        TextView info = text(getString(R.string.diagnostics) + ": " + getString(R.string.waiting_command), 12, false, Look.muted);
+        diagRoot.addView(info);
+        // Reuse existing term if available, or create simple one
+        if (term != null) {
+            ScrollView sv = new ScrollView(this);
+            sv.addView(term);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300));
+            diagRoot.addView(sv, lp);
+        }
+        Button close = button(getString(R.string.clear));
+        close.setOnClickListener(v -> { /* dialog dismiss handled by system */ });
+        diagRoot.addView(close);
+        builder.setView(diagRoot);
+        builder.setPositiveButton(android.R.string.ok, null);
+        builder.show();
+    }
+
 }

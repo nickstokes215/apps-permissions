@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Privilege Grant</string>
+    <string name="title">Privilege Grant</string>
+    <string name="search_hint">Search</string>
+    <string name="grant_selected">Grant selected</string>
+    <string name="clear">Clear</string>
+    <string name="diagnostics">Diagnostics</string>
+    <string name="waiting_command">Waiting for command.\n</string>
+    <string name="copy_log">Copy log</string>
+    <string name="clear_log">Clear log</string>
+    <string name="battery_snapshot">Battery snapshot</string>
+    <string name="what_changed">What changed</string>
+    <string name="files_text">Files text</string>
+    <string name="windows_snapshot">Windows snapshot</string>
+    <string name="windows_diff">Windows diff</string>
+    <string name="about_title">About</string>
+    <string name="author">Author: Konstantin Smirnov</string>
+    <string name="github">GitHub</string>
+    <string name="diagnostics_button">Diagnostics</string>
+    <string name="grant_finished">Grant finished</string>
+    <string name="grant_failed">Grant failed to start</string>
+    <string name="snapshot_ready">Snapshot ready</string>
+    <string name="snapshot_failed">Snapshot failed to start</string>
+    <string name="no_apps">No apps</string>
+    <string name="select_apps">Select apps</string>
+</resources>

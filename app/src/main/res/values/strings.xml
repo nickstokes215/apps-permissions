@@ -1,4 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Выдача привилегий</string>
+    <string name="title">Выдача привилегий</string>
+    <string name="search_hint">Поиск</string>
+    <string name="grant_selected">Выдать выбранным</string>
+    <string name="clear">Очистить</string>
+    <string name="diagnostics">Диагностика</string>
+    <string name="waiting_command">Ждёт команду.\n</string>
+    <string name="copy_log">Копировать лог</string>
+    <string name="clear_log">Очистить лог</string>
+    <string name="battery_snapshot">Срез батареи</string>
+    <string name="what_changed">Что изменилось</string>
+    <string name="files_text">Текст файлов</string>
+    <string name="windows_snapshot">Срез окон</string>
+    <string name="windows_diff">Дифф окон</string>
+    <string name="about_title">О приложении</string>
+    <string name="author">Автор: Константин Смирнов</string>
+    <string name="github">GitHub</string>
+    <string name="diagnostics_button">Диагностика</string>
+    <string name="grant_finished">Выдача закончена</string>
+    <string name="grant_failed">Выдача не запустилась</string>
+    <string name="snapshot_ready">Срез готов</string>
+    <string name="snapshot_failed">Срез не запустился</string>
+    <string name="no_apps">Нет приложений</string>
+    <string name="select_apps">Выберите приложения</string>
 </resources>
