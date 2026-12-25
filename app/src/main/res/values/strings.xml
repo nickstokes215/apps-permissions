@@ -42,7 +42,9 @@
     <string name="status_wait">Root: проверяю…    ·    Xposed: проверяю…</string>
     <string name="toast_started">Процесс запущен</string>
     <string name="summary_title">Итог выдачи</string>
+    <string name="summary_more">Подробнее</string>
+    <string name="summary_detail_title">Какие права выданы</string>
     <string name="summary_close">Закрыть</string>
-    <string name="link_prefix">Ссылка: </string>
+    <string name="link_prefix">Ссылка:</string>
     <string name="log_saved_hint">Лог дописывается в /sdcard/Backup/AppsPermissions.log. Очистка окна файл не стирает.</string>
 </resources>

@@ -43,6 +43,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 
@@ -75,7 +76,36 @@ public final class GrantActivity extends Activity {
             {"ACCESS_RESTRICTED_SETTINGS", "android:access_restricted_settings", "-"},
             {"RUN_USER_INITIATED_JOBS", "android:run_user_initiated_jobs", "android.permission.RUN_USER_INITIATED_JOBS"},
             {"BACKGROUND_START_ACTIVITY", "BACKGROUND_START_ACTIVITY", "-"},
-            {"ACTIVATE_VPN", "android:activate_vpn", "-"}
+            {"ACTIVATE_VPN", "android:activate_vpn", "-"},
+            {"REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "android:request_ignore_battery_optimizations", "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"},
+            {"BIND_NOTIFICATION_LISTENER_SERVICE", "android:bind_notification_listener_service", "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"},
+            {"MANAGE_OWN_CALLS", "android:manage_own_calls", "android.permission.MANAGE_OWN_CALLS"},
+            {"ANSWER_PHONE_CALLS", "android:answer_phone_calls", "android.permission.ANSWER_PHONE_CALLS"},
+            {"ACCESS_FINE_LOCATION", "android:access_fine_location", "android.permission.ACCESS_FINE_LOCATION"},
+            {"ACCESS_COARSE_LOCATION", "android:access_coarse_location", "android.permission.ACCESS_COARSE_LOCATION"},
+            {"ACCESS_BACKGROUND_LOCATION", "android:access_background_location", "android.permission.ACCESS_BACKGROUND_LOCATION"},
+            {"CAMERA", "android:camera", "android.permission.CAMERA"},
+            {"RECORD_AUDIO", "android:record_audio", "android.permission.RECORD_AUDIO"},
+            {"BLUETOOTH_CONNECT", "android:bluetooth_connect", "android.permission.BLUETOOTH_CONNECT"},
+            {"BLUETOOTH_SCAN", "android:bluetooth_scan", "android.permission.BLUETOOTH_SCAN"},
+            {"NEARBY_WIFI_DEVICES", "android:nearby_wifi_devices", "android.permission.NEARBY_WIFI_DEVICES"},
+            {"BODY_SENSORS", "android:body_sensors", "android.permission.BODY_SENSORS"},
+            {"ACTIVITY_RECOGNITION", "android:activity_recognition", "android.permission.ACTIVITY_RECOGNITION"},
+            {"POST_NOTIFICATIONS", "android:post_notifications", "android.permission.POST_NOTIFICATIONS"},
+            {"READ_MEDIA_IMAGES", "android:read_media_images", "android.permission.READ_MEDIA_IMAGES"},
+            {"READ_MEDIA_VIDEO", "android:read_media_video", "android.permission.READ_MEDIA_VIDEO"},
+            {"READ_MEDIA_AUDIO", "android:read_media_audio", "android.permission.READ_MEDIA_AUDIO"},
+            {"QUERY_ALL_PACKAGES", "android:query_all_packages", "android.permission.QUERY_ALL_PACKAGES"},
+            {"REQUEST_DELETE_PACKAGES", "android:request_delete_packages", "android.permission.REQUEST_DELETE_PACKAGES"},
+            {"GET_ACCOUNTS", "android:get_accounts", "android.permission.GET_ACCOUNTS"},
+            {"READ_CONTACTS", "android:read_contacts", "android.permission.READ_CONTACTS"},
+            {"WRITE_CONTACTS", "android:write_contacts", "android.permission.WRITE_CONTACTS"},
+            {"READ_CALENDAR", "android:read_calendar", "android.permission.READ_CALENDAR"},
+            {"WRITE_CALENDAR", "android:write_calendar", "android.permission.WRITE_CALENDAR"},
+            {"READ_EXTERNAL_STORAGE", "android:read_external_storage", "android.permission.READ_EXTERNAL_STORAGE"},
+            {"WRITE_EXTERNAL_STORAGE", "android:write_external_storage", "android.permission.WRITE_EXTERNAL_STORAGE"},
+            {"ACCESS_MEDIA_LOCATION", "android:access_media_location", "android.permission.ACCESS_MEDIA_LOCATION"},
+            {"USE_EXACT_ALARM", "android:use_exact_alarm", "android.permission.USE_EXACT_ALARM"}
     };
 
     private static final String[] EXTRA = {
@@ -1133,6 +1163,7 @@ public final class GrantActivity extends Activity {
             }
             if (battery) {
                 out.append("echo \"+ батарея ").append(pkg).append("\"\n");
+                out.append("if [ ! -d /data/oplus/os/battery ] && [ ! -d /data/oplus/os/bpm ]; then echo \"NOTE AOSP/другая прошивка: каталогов Oxygen нет. Энергосбережение только через deviceidle whitelist и appops. Существующая логика Oxygen не трогается.\"; fi\n");
                 out.append("runtry dumpsys deviceidle whitelist +").append(pkg).append("\n");
                 out.append("runtry cmd deviceidle whitelist +").append(pkg).append("\n");
                 out.append("runtry cmd appops set --user 0 ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow\n");
@@ -1379,7 +1410,8 @@ public final class GrantActivity extends Activity {
     private TextView githubLine() {
         String prefix = getString(R.string.link_prefix);
         String word = getString(R.string.github);
-        SpannableString span = new SpannableString(prefix + word);
+        // Явный пробел между «Ссылка:» и словом GitHub
+        SpannableString span = new SpannableString(prefix + " " + word);
         span.setSpan(new ClickableSpan() {
             @Override
             public void onClick(View widget) {
@@ -1392,7 +1424,7 @@ public final class GrantActivity extends Activity {
                 paint.setColor(Look.text);
                 paint.setUnderlineText(true);
             }
-        }, prefix.length(), prefix.length() + word.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }, prefix.length() + 1, prefix.length() + 1 + word.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         TextView view = text("", 13, false, Look.text);
         view.setText(span);
         view.setMovementMethod(LinkMovementMethod.getInstance());
@@ -1617,7 +1649,44 @@ public final class GrantActivity extends Activity {
         TextView title = text(getString(R.string.summary_title), 18, true, Look.text);
         title.setPadding(dp(16), dp(14), dp(16), dp(4));
         box.addView(title);
-        int h = (int) (getResources().getDisplayMetrics().heightPixels * 0.55f);
+        int h = (int) (getResources().getDisplayMetrics().heightPixels * 0.46f);
+        box.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h));
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(box).create();
+        Button more = quiet(getString(R.string.summary_more));
+        more.setOnClickListener(v -> showDetail(termLog.toString()));
+        LinearLayout.LayoutParams moreLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        moreLp.leftMargin = dp(16);
+        moreLp.rightMargin = dp(16);
+        moreLp.bottomMargin = dp(8);
+        box.addView(more, moreLp);
+        Button close = button(getString(R.string.summary_close));
+        close.setOnClickListener(v -> dialog.dismiss());
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        btnLp.leftMargin = dp(16);
+        btnLp.rightMargin = dp(16);
+        btnLp.bottomMargin = dp(12);
+        box.addView(close, btnLp);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Look.bg));
+        }
+    }
+
+    /** Подробный отчёт: какое разрешение какому пакету встало. Открывается из «Подробнее». */
+    private void showDetail(String log) {
+        ScrollView scroll = new ScrollView(this);
+        TextView body = text(detailReport(log), 13, false, Look.text);
+        body.setPadding(dp(16), dp(8), dp(16), dp(8));
+        scroll.addView(body);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(Look.bg);
+        TextView title = text(getString(R.string.summary_detail_title), 18, true, Look.text);
+        title.setPadding(dp(16), dp(14), dp(16), dp(4));
+        box.addView(title);
+        int h = (int) (getResources().getDisplayMetrics().heightPixels * 0.62f);
         box.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h));
         AlertDialog dialog = new AlertDialog.Builder(this).setView(box).create();
         Button close = button(getString(R.string.summary_close));
@@ -1632,6 +1701,163 @@ public final class GrantActivity extends Activity {
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Look.bg));
         }
+    }
+
+    private String detailReport(String log) {
+        if (log == null) {
+            log = "";
+        }
+        LinkedHashMap<String, GrantSlice> slices = new LinkedHashMap<String, GrantSlice>();
+        String verifyPkg = null;
+        String[] lines = log.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.startsWith("OK pm ")) {
+                String[] pair = splitPkgPerm(line.substring("OK pm ".length()));
+                if (pair != null) {
+                    slice(slices, pair[0]).runtime.add(shortPerm(pair[1]));
+                }
+            } else if (line.startsWith("NOTE ") && line.contains(" pm grant")) {
+                String head = line.substring("NOTE ".length());
+                int cut = head.indexOf(" pm grant");
+                if (cut > 0) {
+                    String[] pair = splitPkgPerm(head.substring(0, cut));
+                    if (pair != null) {
+                        slice(slices, pair[0]).skipped.add(shortPerm(pair[1])
+                                + " — pm grant этот тип не ставит, его берёт специальный доступ");
+                    }
+                }
+            } else if (line.startsWith("pm ") && line.contains("android.permission.")) {
+                String[] pair = splitPkgPerm(line.substring("pm ".length()));
+                if (pair != null) {
+                    slice(slices, pair[0]).runtimeFail.add(shortPerm(pair[1]));
+                }
+            } else if (line.startsWith("VERIFY ")
+                    && !line.startsWith("VERIFY OK ")
+                    && !line.startsWith("VERIFY FAIL ")) {
+                verifyPkg = line.substring("VERIFY ".length()).trim();
+                slice(slices, verifyPkg);
+            } else if (line.startsWith("VERIFY OK ") && verifyPkg != null) {
+                slice(slices, verifyPkg).specialOk.add(line.substring("VERIFY OK ".length()).trim());
+            } else if (line.startsWith("VERIFY FAIL ") && verifyPkg != null) {
+                String rest = line.substring("VERIFY FAIL ".length()).trim();
+                if (rest.contains("в манифесте нет")) {
+                    slice(slices, verifyPkg).notDeclared.add(plainFail(rest));
+                } else {
+                    slice(slices, verifyPkg).specialFail.add(plainFail(rest));
+                }
+            } else if (line.startsWith("CHECK accessibility в списке ")) {
+                String comp = line.substring("CHECK accessibility в списке ".length()).trim();
+                slice(slices, pkgOf(comp)).notes.add("Сервис специальных возможностей включён: " + comp);
+            } else if (line.startsWith("CHECK accessibility НЕ в списке ")) {
+                String comp = line.substring("CHECK accessibility НЕ в списке ".length()).trim();
+                int dot = comp.indexOf('.');
+                String shown = comp;
+                int space = comp.indexOf(' ');
+                if (space > 0) {
+                    shown = comp.substring(0, space);
+                }
+                slice(slices, pkgOf(shown)).notes.add("Сервис специальных возможностей не принят: " + shown);
+            } else if (line.startsWith("CHECK listener уже ") || line.startsWith("CHECK listener дописал ")) {
+                String comp = line.startsWith("CHECK listener уже ")
+                        ? line.substring("CHECK listener уже ".length()).trim()
+                        : line.substring("CHECK listener дописал ".length()).trim();
+                slice(slices, pkgOf(comp)).notes.add("Слушатель уведомлений: " + comp);
+            } else if (line.startsWith("CHECK простой ")) {
+                String rest = line.substring("CHECK простой ".length()).trim();
+                int sp = rest.indexOf(' ');
+                String pkg = sp < 0 ? rest : rest.substring(0, sp);
+                boolean ok = line.contains("ignore");
+                slice(slices, pkg).notes.add(ok
+                        ? "Простой: галочка «останавливать при простое» снята."
+                        : "Простой: подтверждения ignore в логе нет.");
+            } else if (line.startsWith("CHECK whitelist ")) {
+                boolean yes = line.endsWith(" да");
+                String mid = line.substring("CHECK whitelist ".length()).trim();
+                String pkg = mid.endsWith(" да") ? mid.substring(0, mid.length() - 3).trim()
+                        : mid.endsWith(" нет") ? mid.substring(0, mid.length() - 4).trim() : mid;
+                slice(slices, pkg).notes.add(yes
+                        ? "Энергосбережение: пакет в белом списке Android."
+                        : "Энергосбережение: пакета в белом списке Android нет.");
+            } else if (line.startsWith("BATTERY ") && line.endsWith(" whitelist")) {
+                String pkg = line.substring("BATTERY ".length(), line.length() - " whitelist".length()).trim();
+                slice(slices, pkg).notes.add("Батарея: whitelist подтверждён.");
+            } else if (line.startsWith("FAIL battery ")) {
+                slice(slices, line.substring("FAIL battery ".length()).trim().split(" ")[0])
+                        .notes.add("Батарея: в белый список не встал.");
+            }
+        }
+        if (slices.isEmpty()) {
+            return "В этом проходе строк о выданных правах нет. Если root не дан или мост молчит, смотри короткий итог.";
+        }
+        StringBuilder msg = new StringBuilder();
+        msg.append("Здесь список по каждому приложению. «Не заявляло» — права в манифесте нет, ставить было нечего и пункта в Настройках не появится. Это не отказ системы.\n");
+        for (String pkg : slices.keySet()) {
+            GrantSlice slice = slices.get(pkg);
+            msg.append("\n").append(pkg).append("\n");
+            appendBlock(msg, "Обычные разрешения, система приняла", slice.runtime);
+            appendBlock(msg, "Обычные, pm grant не ставит", slice.skipped);
+            appendBlock(msg, "Обычные, команда вернула ошибку", slice.runtimeFail);
+            appendBlock(msg, "Специальный доступ, режим встал", slice.specialOk);
+            appendBlock(msg, "Специальный доступ, в манифесте есть, но не закрепилось", slice.specialFail);
+            appendBlock(msg, "Приложение это не заявляло", slice.notDeclared);
+            appendBlock(msg, "Ещё по этому пакету", slice.notes);
+        }
+        return msg.toString();
+    }
+
+    private static GrantSlice slice(LinkedHashMap<String, GrantSlice> slices, String pkg) {
+        GrantSlice slice = slices.get(pkg);
+        if (slice == null) {
+            slice = new GrantSlice();
+            slices.put(pkg, slice);
+        }
+        return slice;
+    }
+
+    private static void appendBlock(StringBuilder msg, String title, ArrayList<String> items) {
+        if (items == null || items.isEmpty()) {
+            return;
+        }
+        msg.append("• ").append(title).append(" (").append(items.size()).append("):\n");
+        for (int i = 0; i < items.size(); i++) {
+            msg.append("  — ").append(items.get(i)).append("\n");
+        }
+    }
+
+    /** «пакет разрешение». Разрешение начинается с android.permission. */
+    private static String[] splitPkgPerm(String rest) {
+        int mark = rest.indexOf(" android.permission.");
+        if (mark <= 0) {
+            return null;
+        }
+        return new String[] { rest.substring(0, mark).trim(), rest.substring(mark + 1).trim() };
+    }
+
+    private static String shortPerm(String perm) {
+        String prefix = "android.permission.";
+        if (perm.startsWith(prefix)) {
+            return perm.substring(prefix.length());
+        }
+        return perm;
+    }
+
+    private static String pkgOf(String component) {
+        int slash = component.indexOf('/');
+        if (slash > 0) {
+            return component.substring(0, slash);
+        }
+        return component;
+    }
+
+    private static final class GrantSlice {
+        final ArrayList<String> runtime = new ArrayList<String>();
+        final ArrayList<String> skipped = new ArrayList<String>();
+        final ArrayList<String> runtimeFail = new ArrayList<String>();
+        final ArrayList<String> specialOk = new ArrayList<String>();
+        final ArrayList<String> specialFail = new ArrayList<String>();
+        final ArrayList<String> notDeclared = new ArrayList<String>();
+        final ArrayList<String> notes = new ArrayList<String>();
     }
 
     private String summarize(String log) {
@@ -1739,7 +1965,7 @@ public final class GrantActivity extends Activity {
             msg.append("\nТот же текст дописан в файл:\n").append(LOG_FILE)
                     .append("\nОчистка окна этот файл не стирает.\n");
         }
-        msg.append("\nПодробности в терминале. Окно закрывается кнопкой ниже.");
+        msg.append("\nКнопка «Подробнее» показывает, какое разрешение какому приложению встало.");
         return msg.toString();
     }
 

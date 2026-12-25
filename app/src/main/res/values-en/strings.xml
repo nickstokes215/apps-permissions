@@ -42,7 +42,9 @@
     <string name="status_wait">Root: checking…    ·    Xposed: checking…</string>
     <string name="toast_started">Started</string>
     <string name="summary_title">Grant summary</string>
+    <string name="summary_more">Details</string>
+    <string name="summary_detail_title">Which permissions were granted</string>
     <string name="summary_close">Close</string>
-    <string name="link_prefix">Link: </string>
+    <string name="link_prefix">Link:</string>
     <string name="log_saved_hint">The log is appended to /sdcard/Backup/AppsPermissions.log. Clearing the window does not delete the file.</string>
 </resources>
