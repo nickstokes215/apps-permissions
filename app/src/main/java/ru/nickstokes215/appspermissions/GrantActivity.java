@@ -151,6 +151,7 @@ public final class GrantActivity extends Activity {
     private ScrollView termScroll;
     private final StringBuilder termLog = new StringBuilder();
     private boolean granting;
+    private final ArrayList<String> pendingDrop = new ArrayList<String>();
     private boolean showSystem = true;
     private String query = "";
     private ScrollView page;
@@ -203,6 +204,14 @@ public final class GrantActivity extends Activity {
         remember.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, "grant_remember", checked ? "1" : "0"));
         controls.addView(remember);
 
+        View rightsDiv = new View(this);
+        rightsDiv.setBackgroundColor(Look.line);
+        LinearLayout.LayoutParams rightsDivLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        rightsDivLp.topMargin = dp(10);
+        rightsDivLp.bottomMargin = dp(4);
+        controls.addView(rightsDiv, rightsDivLp);
+
         TextView rights = text(getString(R.string.rights_block), 16, true, Look.text);
         rights.setPadding(0, dp(8), 0, dp(2));
         controls.addView(rights);
@@ -211,13 +220,6 @@ public final class GrantActivity extends Activity {
         controls.addView(rightsHint);
         controls.addView(opt(getString(R.string.opt_runtime), getString(R.string.hint_runtime), "opt_runtime"));
         controls.addView(opt(getString(R.string.opt_special), getString(R.string.hint_special), "opt_special"));
-        View rightsDiv = new View(this);
-        rightsDiv.setBackgroundColor(Look.line);
-        LinearLayout.LayoutParams rightsDivLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        rightsDivLp.topMargin = dp(6);
-        rightsDivLp.bottomMargin = dp(6);
-        controls.addView(rightsDiv, rightsDivLp);
         controls.addView(opt(getString(R.string.opt_battery), getString(R.string.hint_battery), BATTERY));
         controls.addView(opt(getString(R.string.opt_idle), getString(R.string.hint_idle), "opt_idle"));
         controls.addView(opt(getString(R.string.opt_popup), getString(R.string.hint_popup), "opt_popup"));
@@ -866,12 +868,18 @@ public final class GrantActivity extends Activity {
                 break;
             }
         }
-        new AlertDialog.Builder(this)
-                .setTitle("Выдать права")
-                .setMessage("Будут выданы права этим приложениям:\n\n" + names)
-                .setPositiveButton("Выдать", (d, w) -> grant())
-                .setNegativeButton("Отмена", null)
-                .show();
+        try {
+            new AlertDialog.Builder(this)
+                    .setTitle("Выдать права")
+                    .setMessage("Будут выданы права этим приложениям:\n\n" + names)
+                    .setPositiveButton("Выдать", (d, w) -> grant())
+                    .setNegativeButton("Отмена", null)
+                    .show();
+        } catch (Throwable t) {
+            appendTerm("Окно подтверждения не открылось: " + t.getClass().getSimpleName()
+                    + " " + t.getMessage() + "\n");
+            grant();
+        }
     }
 
     private void grant() {
@@ -888,8 +896,21 @@ public final class GrantActivity extends Activity {
         scrollToTerm();
         markLog("выдача");
         boolean battery = on(BATTERY);
-        String script = script(battery);
+        pendingDrop.clear();
+        final ArrayList<String> frozen = new ArrayList<String>(picked);
         new Thread(() -> {
+            String script;
+            try {
+                script = script(battery, frozen);
+            } catch (Throwable t) {
+                runOnUiThread(() -> {
+                    granting = false;
+                    appendTerm("Сборка команды упала: " + t.getClass().getSimpleName()
+                            + " " + t.getMessage() + "\n");
+                    Toast.makeText(this, "Выдача не запустилась", Toast.LENGTH_LONG).show();
+                });
+                return;
+            }
             String error = execRoot(script);
             drainFile();
             runOnUiThread(() -> {
@@ -904,7 +925,12 @@ public final class GrantActivity extends Activity {
                     }
                     Toast.makeText(this, "Выдача не запустилась", Toast.LENGTH_LONG).show();
                 } else {
-                    previously.addAll(picked);
+                    if (!pendingDrop.isEmpty()) {
+                        picked.removeAll(pendingDrop);
+                        pendingDrop.clear();
+                        save();
+                    }
+                    previously.addAll(frozen);
                     StringBuilder sb = new StringBuilder();
                     for (String s : previously) {
                         if (sb.length() > 0) sb.append(",");
@@ -926,11 +952,14 @@ public final class GrantActivity extends Activity {
         if (termLog.length() > 240000) {
             termLog.delete(0, termLog.length() - 200000);
         }
-        term.setText(termLog.toString());
-        termScroll.post(() -> termScroll.fullScroll(View.FOCUS_DOWN));
+        try {
+            term.setText(termLog.toString());
+            termScroll.post(() -> termScroll.fullScroll(View.FOCUS_DOWN));
+        } catch (Throwable ignored) {
+        }
     }
 
-    private String script(boolean battery) {
+    private String script(boolean battery, ArrayList<String> pkgs) {
         StringBuilder out = new StringBuilder();
         out.append("ok=0\nbad=0\nsysdead=0\nseq=0\n");
         out.append("echo \"id $(id 2>/dev/null)\"\n");
@@ -1060,8 +1089,6 @@ public final class GrantActivity extends Activity {
         out.append("echo \"NOTE всплывающие окна из фона на этом телефоне — режим BACKGROUND_START_ACTIVITY. Дифф ручного тумблера сменил его с ignore на allow. XML не трогаю.\"\n");
         out.append("echo \"NOTE VPN: ставится appops ACTIVATE_VPN allow. Это не MANAGE_VPN и не CONTROL_VPN. На OxygenOS 15 проверка тестера — VpnService.prepare вернул null. На чистом AOSP та же команда может не заменить ручной диалог VPN. Если VERIFY FAIL, режим не встал: молчаливого обхода нет.\"\n");
         PackageManager pm = getPackageManager();
-        ArrayList<String> pkgs = new ArrayList<String>(picked);
-        boolean dropped = false;
         for (String pkg : pkgs) {
             if (!safe(pkg)) {
                 continue;
@@ -1073,8 +1100,7 @@ public final class GrantActivity extends Activity {
             } catch (Throwable ignored) {
             }
             if (info == null) {
-                picked.remove(pkg);
-                dropped = true;
+                pendingDrop.add(pkg);
                 out.append("echo \"SKIP ").append(pkg).append(" пакета нет, галочку снимаю\"\n");
                 continue;
             }
@@ -1264,9 +1290,6 @@ public final class GrantActivity extends Activity {
                         .append("\"' '<p pkg=\"").append(pkg).append("\" isClick=\"true\" />' '</freeze>'\n");
                 out.append("echo \"OXYGEN число 9 ставлю только если пакета в power_consum_opt_status ещё нет. Чужое число не меняю.\"\n");
             }
-        }
-        if (dropped) {
-            save();
         }
         if (battery) {
             out.append("if [ \"$oplusreload\" = 1 ]; then\n");
