@@ -1091,12 +1091,6 @@ public final class GrantActivity extends Activity {
                             .append(perm).append(" pm grant этот тип не ставит\"; ");
                     out.append("else echo \"pm ").append(pkg).append(' ').append(perm)
                             .append("\"; echo \"$out\" | head -n 2; fi\n");
-                    out.append("if ! dumpsys package ").append(pkg)
-                            .append(" | grep -q '").append(perm).append(": granted=true'; then\n");
-                    out.append("  runtry cmd package grant --user 0 ").append(pkg).append(' ').append(perm).append("\n");
-                    out.append("  runtry appops set ").append(pkg).append(' ')
-                            .append(perm.substring(perm.lastIndexOf('.') + 1)).append(" allow\n");
-                    out.append("fi\n");
                 }
             }
             StringBuilder requested = new StringBuilder();
@@ -1186,7 +1180,14 @@ public final class GrantActivity extends Activity {
                             .append(component)
                             .append(":*) echo \"CHECK accessibility в списке ").append(component).append("\";; ");
                     out.append("*) echo \"CHECK accessibility НЕ в списке ").append(component)
-                            .append(". Команда прошла, прошивка список не приняла.\";; esac\n");
+                            .append(". Команда от root прошла, пишем из системы.\";; esac\n");
+                    out.append("ask ACCESS ").append(pkg).append(' ').append(access.name).append('\n');
+                    out.append("chk2=$(settings get secure enabled_accessibility_services); ");
+                    out.append("case \":$chk2:\" in *:")
+                            .append(component)
+                            .append(":*) echo \"CHECK accessibility в списке ").append(component).append("\";; ");
+                    out.append("*) echo \"CHECK accessibility НЕ в списке ").append(component)
+                            .append(". И root, и система список не приняли.\";; esac\n");
                 }
             }
             if (on("opt_admin") && info.receivers != null) {

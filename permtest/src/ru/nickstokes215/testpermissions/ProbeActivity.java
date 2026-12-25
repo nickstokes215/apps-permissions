@@ -20,7 +20,9 @@ import android.os.Environment;
 import android.os.PowerManager;
 import android.os.Process;
 import android.provider.Settings;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -35,7 +37,7 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.3. Кнопка root читает то, чего обычному процессу не видно:
+ * Версия 1.5. Кнопка root читает то, чего обычному процессу не видно:
  * белый список, XML Oxygen, корзину и расхождение dumpsys с API.
  */
 public final class ProbeActivity extends Activity {
@@ -58,8 +60,26 @@ public final class ProbeActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), statusBar() + dp(8), dp(16), dp(8));
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = 0;
+            int bottom = 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                top = bars.top;
+                bottom = bars.bottom;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            if (top < statusBar()) {
+                top = statusBar();
+            }
+            v.setPadding(dp(16), top + dp(8), dp(16), Math.max(dp(8), bottom));
+            return insets;
+        });
+        root.requestApplyInsets();
         root.addView(line("Тестовое приложение", 22, true, 0xFFFFFFFF));
-        TextView lead = line("Пакет ru.nickstokes215.testpermissions, версия 1.4. «Запросить все» поднимает диалоги опасных прав и VPN. «Проверить через root» читает белый список, корзину, режимы appops и XML Oxygen. «Экраны прав» открывает системные страницы, которые модуль ставит сам.", 14, false, 0xFFB5B5B5);
+        TextView lead = line("Пакет ru.nickstokes215.testpermissions, версия 1.5. «Запросить все» поднимает диалоги опасных прав и VPN. «Проверить через root» читает белый список, корзину, режимы appops и XML Oxygen. «Экраны прав» открывает системные страницы, которые модуль ставит сам.", 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
         TextView legend = line("Красное — реальный отказ в том, что приложение запрашивает. Серое — подпись системы, тестер это не просит. Жёлтое — режим объявлен, но экран его не читает. Жёлтое и серое отказом не являются.", 13, false, 0xFFB5B5B5);
@@ -288,7 +308,8 @@ public final class ProbeActivity extends Activity {
         }
         boolean dangerous = level == PermissionInfo.PROTECTION_DANGEROUS;
         boolean normal = level == PermissionInfo.PROTECTION_NORMAL;
-        boolean signature = level == PermissionInfo.PROTECTION_SIGNATURE;
+        boolean signature = level == PermissionInfo.PROTECTION_SIGNATURE
+                || level == PermissionInfo.PROTECTION_SIGNATURE_OR_SYSTEM;
         boolean appop = (flags & PermissionInfo.PROTECTION_FLAG_APPOP) != 0;
         boolean privileged = (flags & PermissionInfo.PROTECTION_FLAG_PRIVILEGED) != 0
                 || (flags & PermissionInfo.PROTECTION_FLAG_SYSTEM) != 0
@@ -318,6 +339,9 @@ public final class ProbeActivity extends Activity {
         try {
             String op = AppOpsManager.permissionToOp(perm);
             if (op == null) {
+                op = knownOp(perm);
+            }
+            if (op == null) {
                 return null;
             }
             AppOpsManager mgr = (AppOpsManager) getSystemService(APP_OPS_SERVICE);
@@ -335,6 +359,19 @@ public final class ProbeActivity extends Activity {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    private static String knownOp(String perm) {
+        if ("android.permission.PICTURE_IN_PICTURE".equals(perm)) {
+            return "android:picture_in_picture";
+        }
+        if ("android.permission.START_FOREGROUND".equals(perm)) {
+            return "android:start_foreground";
+        }
+        if ("android.permission.ADD_VOICEMAIL".equals(perm)) {
+            return "android:add_voicemail";
+        }
+        return null;
     }
 
     private static String shortName(String perm) {
@@ -623,6 +660,7 @@ public final class ProbeActivity extends Activity {
         String[] labels = {
                 "Администратор устройства",
                 "Специальные возможности",
+                "Служба этого приложения",
                 "Слушатель уведомлений",
                 "Поверх других окон",
                 "Все файлы",
@@ -653,24 +691,29 @@ public final class ProbeActivity extends Activity {
                     intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
                     break;
                 case 2:
-                    intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                    intent = new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS");
+                    intent.putExtra("android.intent.extra.COMPONENT_NAME",
+                            new ComponentName(this, AccessService.class).flattenToString());
                     break;
                 case 3:
-                    intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg);
+                    intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
                     break;
                 case 4:
-                    intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg);
+                    intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg);
                     break;
                 case 5:
-                    intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg);
+                    intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg);
                     break;
                 case 6:
-                    intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg);
+                    intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg);
                     break;
                 case 7:
-                    intent = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+                    intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg);
                     break;
                 case 8:
+                    intent = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+                    break;
+                case 9:
                     intent = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, pkg);
                     break;
                 default:

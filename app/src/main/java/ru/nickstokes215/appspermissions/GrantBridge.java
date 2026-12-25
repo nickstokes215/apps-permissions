@@ -106,6 +106,13 @@ public final class GrantBridge {
                 } else if ("GRANT".equals(part[0]) && part.length >= 5) {
                     grant(context, part[1], part[2]);
                     reply(context, "OK GRANT " + part[1] + " " + part[2] + " " + seq);
+                } else if ("ACCESS".equals(part[0]) && part.length >= 5) {
+                    String why = enableAccess(context, part[1], part[2]);
+                    if (why == null) {
+                        reply(context, "OK ACCESS " + seq);
+                    } else {
+                        reply(context, "ERR " + why);
+                    }
                 } else {
                     reply(context, "ERR команда");
                 }
@@ -536,6 +543,49 @@ public final class GrantBridge {
         }
     }
 
+    /** Список служб пишет система, не root. OxygenOS команду от root часто откатывает. */
+    private static String enableAccess(Context context, String pkg, String clazz) {
+        String component = pkg + "/" + clazz;
+        try {
+            String cur = Settings.Secure.getString(context.getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (cur == null || "null".equals(cur)) {
+                cur = "";
+            }
+            if (!(":" + cur + ":").contains(":" + component + ":")) {
+                cur = cur.length() == 0 ? component : cur + ":" + component;
+                Settings.Secure.putString(context.getContentResolver(),
+                        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, cur);
+            }
+            Settings.Secure.putInt(context.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+            putList(context, "accessibility_button_targets", component);
+            putList(context, "accessibility_shortcut_target_service", component);
+            String chk = Settings.Secure.getString(context.getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (chk != null && chk.contains(component)) {
+                return null;
+            }
+            return "список не принял";
+        } catch (Throwable t) {
+            return t.getClass().getSimpleName();
+        }
+    }
+
+    private static void putList(Context context, String key, String component) {
+        try {
+            String cur = Settings.Secure.getString(context.getContentResolver(), key);
+            if (cur == null || "null".equals(cur)) {
+                cur = "";
+            }
+            if ((":" + cur + ":").contains(":" + component + ":")) {
+                return;
+            }
+            Settings.Secure.putString(context.getContentResolver(), key,
+                    cur.length() == 0 ? component : cur + ":" + component);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void grant(Context context, String pkg, String perm) throws Exception {
         grant(context, pkg, perm, 0);
     }
@@ -614,7 +664,7 @@ public final class GrantBridge {
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
             boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-                    || c == '.' || c == '_' || c == ':' || c == '-';
+                    || c == '.' || c == '_' || c == ':' || c == '-' || c == '$';
             if (!ok) {
                 return false;
             }
