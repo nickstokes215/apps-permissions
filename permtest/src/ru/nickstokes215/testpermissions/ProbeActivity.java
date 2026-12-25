@@ -57,9 +57,9 @@ public final class ProbeActivity extends Activity {
         super.onCreate(savedInstanceState);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(16), dp(16), dp(8));
+        root.setPadding(dp(16), statusBar() + dp(8), dp(16), dp(8));
         root.addView(line("Тестовое приложение", 22, true, 0xFFFFFFFF));
-        TextView lead = line("Пакет ru.nickstokes215.testpermissions, версия 1.3. «Запросить все» поднимает диалоги опасных прав и VPN. «Проверить через root» читает белый список, корзину, режимы appops и XML Oxygen. «Экраны прав» открывает системные страницы, которые модуль ставит сам.", 14, false, 0xFFB5B5B5);
+        TextView lead = line("Пакет ru.nickstokes215.testpermissions, версия 1.4. «Запросить все» поднимает диалоги опасных прав и VPN. «Проверить через root» читает белый список, корзину, режимы appops и XML Oxygen. «Экраны прав» открывает системные страницы, которые модуль ставит сам.", 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
         TextView legend = line("Красное — реальный отказ в том, что приложение запрашивает. Серое — подпись системы, тестер это не просит. Жёлтое — режим объявлен, но экран его не читает. Жёлтое и серое отказом не являются.", 13, false, 0xFFB5B5B5);
@@ -259,6 +259,7 @@ public final class ProbeActivity extends Activity {
         special("VPN", VpnService.prepare(this) == null);
         special("Слушатель уведомлений", secureHas("enabled_notification_listeners", ListenService.class));
         special("Специальные возможности", secureHas("enabled_accessibility_services", AccessService.class));
+        special("Служба активна", isAccessibilityRunning());
         DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
         ComponentName admin = new ComponentName(this, AdminRecv.class);
         special("Администратор", dpm != null && dpm.isAdminActive(admin));
@@ -704,6 +705,40 @@ public final class ProbeActivity extends Activity {
         view.setText(label);
         view.setAllCaps(false);
         return view;
+    }
+
+    private int statusBar() {
+        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (id > 0) {
+            return getResources().getDimensionPixelSize(id);
+        }
+        return dp(24);
+    }
+
+    private boolean isAccessibilityRunning() {
+        try {
+            android.view.accessibility.AccessibilityManager am =
+                    (android.view.accessibility.AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE);
+            if (am == null) {
+                return false;
+            }
+            java.util.List<android.accessibilityservice.AccessibilityServiceInfo> list =
+                    am.getEnabledAccessibilityServiceList(
+                            android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
+            if (list == null) {
+                return false;
+            }
+            String name = AccessService.class.getName();
+            for (int i = 0; i < list.size(); i++) {
+                android.accessibilityservice.AccessibilityServiceInfo info = list.get(i);
+                if (info.getResolveInfo() != null && info.getResolveInfo().serviceInfo != null
+                        && name.equals(info.getResolveInfo().serviceInfo.name)) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private int dp(int value) {

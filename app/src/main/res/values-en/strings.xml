@@ -32,7 +32,7 @@
     <string name="lead">Pick apps and tap Grant selected. The switches below choose what to grant. Everything is on by default. The grey buttons in diagnostics do not change permissions.</string>
     <string name="diag_hint">Grey buttons only look, they do not grant anything. Copy log puts the text on the clipboard. Clear log wipes this window only, not the history file. Battery snapshot remembers the power files: flip the system switch by hand, then tap What changed. Files text prints those XML files. Windows snapshot and Windows diff do the same for the background-popup switch. Every command in the terminal starts with a date and time.</string>
     <string name="look_title">Appearance</string>
-    <string name="look_hint">The theme changes the whole screen and is remembered. Language changes labels. The log and the summary stay in Russian.</string>
+    <string name="look_hint">The theme changes the whole screen and is remembered.</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="theme_system">System</string>

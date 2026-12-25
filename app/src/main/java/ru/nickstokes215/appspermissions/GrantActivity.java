@@ -211,6 +211,13 @@ public final class GrantActivity extends Activity {
         controls.addView(rightsHint);
         controls.addView(opt(getString(R.string.opt_runtime), getString(R.string.hint_runtime), "opt_runtime"));
         controls.addView(opt(getString(R.string.opt_special), getString(R.string.hint_special), "opt_special"));
+        View rightsDiv = new View(this);
+        rightsDiv.setBackgroundColor(Look.line);
+        LinearLayout.LayoutParams rightsDivLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        rightsDivLp.topMargin = dp(6);
+        rightsDivLp.bottomMargin = dp(6);
+        controls.addView(rightsDiv, rightsDivLp);
         controls.addView(opt(getString(R.string.opt_battery), getString(R.string.hint_battery), BATTERY));
         controls.addView(opt(getString(R.string.opt_idle), getString(R.string.hint_idle), "opt_idle"));
         controls.addView(opt(getString(R.string.opt_popup), getString(R.string.hint_popup), "opt_popup"));
@@ -267,7 +274,7 @@ public final class GrantActivity extends Activity {
         });
 
         Button run = button(getString(R.string.grant_selected));
-        run.setOnClickListener(v -> grant());
+        run.setOnClickListener(v -> confirmGrant());
         Button clear = button(getString(R.string.clear));
         clear.setTextColor(Look.text);
         GradientDrawable clearBg = new GradientDrawable();
@@ -832,6 +839,41 @@ public final class GrantActivity extends Activity {
         return out.toString();
     }
 
+    private void confirmGrant() {
+        if (picked.size() == 0) {
+            Toast.makeText(this, "Сначала отметь приложения", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        StringBuilder names = new StringBuilder();
+        int n = 0;
+        for (String pkg : picked) {
+            String label = pkg;
+            try {
+                android.content.pm.ApplicationInfo info = getPackageManager().getApplicationInfo(pkg, 0);
+                CharSequence cs = getPackageManager().getApplicationLabel(info);
+                if (cs != null && cs.length() > 0) {
+                    label = cs.toString();
+                }
+            } catch (Throwable ignored) {
+            }
+            if (n > 0) {
+                names.append('\n');
+            }
+            names.append("• ").append(label).append("\n  ").append(pkg);
+            n++;
+            if (n >= 12) {
+                names.append("\n… и ещё ").append(picked.size() - n);
+                break;
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Выдать права")
+                .setMessage("Будут выданы права этим приложениям:\n\n" + names)
+                .setPositiveButton("Выдать", (d, w) -> grant())
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
     private void grant() {
         if (granting) {
             return;
@@ -1049,6 +1091,12 @@ public final class GrantActivity extends Activity {
                             .append(perm).append(" pm grant этот тип не ставит\"; ");
                     out.append("else echo \"pm ").append(pkg).append(' ').append(perm)
                             .append("\"; echo \"$out\" | head -n 2; fi\n");
+                    out.append("if ! dumpsys package ").append(pkg)
+                            .append(" | grep -q '").append(perm).append(": granted=true'; then\n");
+                    out.append("  runtry cmd package grant --user 0 ").append(pkg).append(' ').append(perm).append("\n");
+                    out.append("  runtry appops set ").append(pkg).append(' ')
+                            .append(perm.substring(perm.lastIndexOf('.') + 1)).append(" allow\n");
+                    out.append("fi\n");
                 }
             }
             StringBuilder requested = new StringBuilder();
@@ -1438,13 +1486,6 @@ public final class GrantActivity extends Activity {
         box.addView(choiceRow(new String[] {"dark", "light", "system"}, new int[] {
                 R.string.theme_dark, R.string.theme_light, R.string.theme_system
         }, mode, "theme_mode"));
-        String lang = TargetStore.get(this, "lang_mode", "system");
-        LinearLayout.LayoutParams langLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        langLp.topMargin = dp(8);
-        box.addView(choiceRow(new String[] {"system", "ru", "en"}, new int[] {
-                R.string.lang_system, R.string.lang_ru, R.string.lang_en
-        }, lang, "lang_mode"), langLp);
     }
 
     private LinearLayout choiceRow(String[] values, int[] labels, String current, String key) {
