@@ -50,6 +50,24 @@ import java.util.Locale;
 /** Выдать доверенным приложениям все права, которые вообще выдаются командой, и снять лимит батареи. */
 public final class GrantActivity extends Activity {
 
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(wrapLang(base));
+    }
+
+    /** Язык подписей. Лог и итог остаются на русском: их текст собран в коде, не в ресурсах. */
+    private static android.content.Context wrapLang(android.content.Context base) {
+        String lang = TargetStore.get(base, "lang_mode", "system");
+        if (lang == null || lang.length() == 0 || "system".equals(lang)) {
+            return base;
+        }
+        Locale locale = "en".equals(lang) ? Locale.ENGLISH : new Locale("ru");
+        android.content.res.Configuration config = new android.content.res.Configuration(
+                base.getResources().getConfiguration());
+        config.setLocale(locale);
+        return base.createConfigurationContext(config);
+    }
+
     public static final String KEY = "grant_pkgs";
     public static final String BATTERY = "grant_battery";
 
@@ -171,7 +189,7 @@ public final class GrantActivity extends Activity {
         controls.addView(statusView);
 
         controls.addView(text(getString(R.string.title), 22, true, Look.text));
-        TextView lead = text("Отметь приложения и нажми «Выдать выбранным». Какие права выдавать — тумблеры ниже. По умолчанию включено всё. Серые кнопки в диагностике права не меняют.", 13, false, Look.body);
+        TextView lead = text(getString(R.string.lead), 13, false, Look.body);
         lead.setPadding(0, dp(6), 0, dp(4));
         controls.addView(lead);
 
@@ -191,15 +209,15 @@ public final class GrantActivity extends Activity {
         TextView rightsHint = text(getString(R.string.rights_hint), 12, false, Look.muted);
         rightsHint.setPadding(0, 0, 0, dp(4));
         controls.addView(rightsHint);
-        controls.addView(opt(getString(R.string.opt_runtime), "opt_runtime"));
-        controls.addView(opt(getString(R.string.opt_special), "opt_special"));
-        controls.addView(opt(getString(R.string.opt_battery), BATTERY));
-        controls.addView(opt(getString(R.string.opt_idle), "opt_idle"));
-        controls.addView(opt(getString(R.string.opt_popup), "opt_popup"));
-        controls.addView(opt(getString(R.string.opt_listener), "opt_listener"));
-        controls.addView(opt(getString(R.string.opt_access), "opt_access"));
-        controls.addView(opt(getString(R.string.opt_vpn), "opt_vpn"));
-        controls.addView(opt(getString(R.string.opt_admin), "opt_admin"));
+        controls.addView(opt(getString(R.string.opt_runtime), getString(R.string.hint_runtime), "opt_runtime"));
+        controls.addView(opt(getString(R.string.opt_special), getString(R.string.hint_special), "opt_special"));
+        controls.addView(opt(getString(R.string.opt_battery), getString(R.string.hint_battery), BATTERY));
+        controls.addView(opt(getString(R.string.opt_idle), getString(R.string.hint_idle), "opt_idle"));
+        controls.addView(opt(getString(R.string.opt_popup), getString(R.string.hint_popup), "opt_popup"));
+        controls.addView(opt(getString(R.string.opt_listener), getString(R.string.hint_listener), "opt_listener"));
+        controls.addView(opt(getString(R.string.opt_access), getString(R.string.hint_access), "opt_access"));
+        controls.addView(opt(getString(R.string.opt_vpn), getString(R.string.hint_vpn), "opt_vpn"));
+        controls.addView(opt(getString(R.string.opt_admin), getString(R.string.hint_admin), "opt_admin"));
 
         FrameLayout searchBox = new FrameLayout(this);
         GradientDrawable searchBg = new GradientDrawable();
@@ -396,10 +414,10 @@ public final class GrantActivity extends Activity {
         diagTitle.setPadding(0, dp(10), 0, 0);
         diagAnchor = diagTitle;
         box.addView(diagTitle);
-        TextView diag = text("Серые кнопки права не включают, только смотрят. «Скопировать лог» кладёт текст в буфер. «Очистить лог» стирает только это окно. Файл истории не трогает. «Срез батареи» запоминает файлы энергосбережения: переключи тумблер руками и нажми «Что изменилось». «Текст файлов» печатает эти XML. «Срез окон» и «Дифф окон» так же ищут, что сдвинул тумблер всплывающих окон. Каждая команда в терминале начинается с даты и времени.", 12, false, Look.muted);
+        TextView diag = text(getString(R.string.diag_hint), 12, false, Look.muted);
         diag.setPadding(0, dp(8), 0, dp(4));
         box.addView(diag);
-        box.addView(opt(getString(R.string.opt_logfile), "opt_logfile"));
+        box.addView(opt(getString(R.string.opt_logfile), getString(R.string.hint_logfile), "opt_logfile"));
         TextView fileHint = text(getString(R.string.log_saved_hint), 12, false, Look.muted);
         fileHint.setPadding(0, 0, 0, dp(6));
         box.addView(fileHint);
@@ -477,6 +495,8 @@ public final class GrantActivity extends Activity {
         textLp.topMargin = dp(8);
         textLp.bottomMargin = dp(8);
         box.addView(textBtn, textLp);
+
+        addLook(box);
 
         View divider = new View(this);
         divider.setBackgroundColor(Look.line);
@@ -1385,10 +1405,69 @@ public final class GrantActivity extends Activity {
         boolean system;
     }
 
-    private Switch opt(String label, String key) {
+    /** Тумблер и короткая подпись под ним: что это за право и зачем его выдавать. */
+    private LinearLayout opt(String label, String hint, String key) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(2), 0, dp(2));
         Switch view = toggle(label, on(key));
         view.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, key, checked ? "1" : "0"));
-        return view;
+        box.addView(view);
+        TextView note = text(hint, 12, false, Look.muted);
+        note.setPadding(0, 0, dp(56), dp(4));
+        box.addView(note);
+        return box;
+    }
+
+    /** Тема и язык. Стоит после диагностики и перед блоком «О приложении». */
+    private void addLook(LinearLayout box) {
+        View edge = new View(this);
+        edge.setBackgroundColor(Look.line);
+        LinearLayout.LayoutParams edgeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        edgeLp.topMargin = dp(16);
+        edgeLp.bottomMargin = dp(8);
+        box.addView(edge, edgeLp);
+        TextView title = text(getString(R.string.look_title), 16, true, Look.text);
+        title.setPadding(0, dp(4), 0, 0);
+        box.addView(title);
+        TextView hint = text(getString(R.string.look_hint), 12, false, Look.muted);
+        hint.setPadding(0, dp(4), 0, dp(8));
+        box.addView(hint);
+        String mode = TargetStore.get(this, "theme_mode", "dark");
+        box.addView(choiceRow(new String[] {"dark", "light", "system"}, new int[] {
+                R.string.theme_dark, R.string.theme_light, R.string.theme_system
+        }, mode, "theme_mode"));
+        String lang = TargetStore.get(this, "lang_mode", "system");
+        LinearLayout.LayoutParams langLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        langLp.topMargin = dp(8);
+        box.addView(choiceRow(new String[] {"system", "ru", "en"}, new int[] {
+                R.string.lang_system, R.string.lang_ru, R.string.lang_en
+        }, lang, "lang_mode"), langLp);
+    }
+
+    private LinearLayout choiceRow(String[] values, int[] labels, String current, String key) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < values.length; i++) {
+            final String value = values[i];
+            Button choice = value.equals(current) ? button(getString(labels[i])) : quiet(getString(labels[i]));
+            choice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            choice.setOnClickListener(v -> {
+                if (value.equals(TargetStore.get(this, key, ""))) {
+                    return;
+                }
+                TargetStore.put(this, key, value);
+                recreate();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) {
+                lp.leftMargin = dp(8);
+            }
+            row.addView(choice, lp);
+        }
+        return row;
     }
 
     /** Пустая запись в настройках значит «включено», как и отсутствие ключа. */
