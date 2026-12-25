@@ -171,7 +171,7 @@ public final class GrantActivity extends Activity {
         controls.addView(statusView);
 
         controls.addView(text(getString(R.string.title), 22, true, Look.text));
-        TextView lead = text("Отметь приложения и нажми «Выдать выбранным». Какие права выдавать — тумблеры ниже, по умолчанию включено всё. Сервис специальных возможностей тоже выдаётся. Серые кнопки в диагностике права не меняют.", 13, false, Look.body);
+        TextView lead = text("Отметь приложения и нажми «Выдать выбранным». Какие права выдавать — тумблеры ниже. По умолчанию включено всё. Серые кнопки в диагностике права не меняют.", 13, false, Look.body);
         lead.setPadding(0, dp(6), 0, dp(4));
         controls.addView(lead);
 
@@ -1539,19 +1539,17 @@ public final class GrantActivity extends Activity {
         }
         boolean root = out.contains("uid=0");
         boolean bridge = out.contains("XPOSED_BRIDGE");
-        boolean lsposed = out.contains("LSPOSED_DIR") || out.contains("LSPD_DB");
+        boolean lsposed = out.contains("LSPOSED_DIR") || out.contains("LSPD_DB") || out.contains("MODULE_ON") || out.contains("MODULE_DB");
         String xposed;
         if (bridge) {
             xposed = "Xposed: активен";
-        } else if (out.contains("MODULE_ON")) {
-            xposed = "Xposed: модуль включён, мост молчит";
         } else if (lsposed) {
-            xposed = "Xposed: стоит, мост молчит";
+            xposed = "Xposed: стоит";
         } else {
             xposed = "Xposed: не найден";
         }
         statusView.setText((root ? "Root: есть" : "Root: нет") + "    ·    " + xposed);
-        if (root && bridge) {
+        if (root && (bridge || lsposed)) {
             statusView.setTextColor(Color.parseColor("#8FBF8F"));
         } else if (!root) {
             statusView.setTextColor(Look.accent);
@@ -1660,6 +1658,21 @@ public final class GrantActivity extends Activity {
         moreLp.rightMargin = dp(16);
         moreLp.bottomMargin = dp(8);
         box.addView(more, moreLp);
+        Button copy = quiet(getString(R.string.copy_log));
+        copy.setOnClickListener(v -> {
+            String logBody = termLog.length() == 0 ? "" : termLog.toString();
+            ClipboardManager clips = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clips != null && logBody.length() > 0) {
+                clips.setPrimaryClip(ClipData.newPlainText("appspermissions", logBody));
+                Toast.makeText(this, "Лог скопирован", Toast.LENGTH_SHORT).show();
+            }
+        });
+        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        copyLp.leftMargin = dp(16);
+        copyLp.rightMargin = dp(16);
+        copyLp.bottomMargin = dp(8);
+        box.addView(copy, copyLp);
         Button close = button(getString(R.string.summary_close));
         close.setOnClickListener(v -> dialog.dismiss());
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
@@ -1866,6 +1879,7 @@ public final class GrantActivity extends Activity {
         }
         int verifyOk = 0;
         int verifyFail = 0;
+        int notDeclared = 0;
         int pmOk = 0;
         ArrayList<String> fails = new ArrayList<String>();
         int accessOk = 0;
@@ -1882,8 +1896,11 @@ public final class GrantActivity extends Activity {
                 verifyOk++;
             } else if (line.startsWith("VERIFY FAIL ")) {
                 verifyFail++;
-                if (fails.size() < 14) {
-                    fails.add(plainFail(line.substring("VERIFY FAIL ".length()).trim()));
+                String rest = line.substring("VERIFY FAIL ".length()).trim();
+                if (rest.contains("в манифесте нет")) {
+                    notDeclared++;
+                } else if (fails.size() < 14) {
+                    fails.add(plainFail(rest));
                 }
             } else if (line.startsWith("OK pm ")) {
                 pmOk++;
@@ -1944,22 +1961,23 @@ public final class GrantActivity extends Activity {
                 msg.append("• Энергосбережение: в этом проходе подтверждения не видно.\n");
             }
         }
-        if (fails.isEmpty() && accessBad == 0 && !log.contains("Root не дан") && !log.contains("system нет ответа")) {
+        if (fails.isEmpty() && notDeclared == 0 && accessBad == 0 && !log.contains("Root не дан") && !log.contains("system нет ответа")) {
             msg.append("\nОтказов по проверке нет.\n");
+        }
+        if (notDeclared > 0) {
+            msg.append("\nНе запрашивали: ").append(notDeclared).append(" разрешений нет в манифесте приложения, ставить было нечего.\n");
         }
         if (!fails.isEmpty()) {
             msg.append("\nНе встало:\n");
             for (int i = 0; i < fails.size(); i++) {
                 msg.append("• ").append(fails.get(i)).append("\n");
             }
-            if (verifyFail > fails.size()) {
-                msg.append("• и ещё ").append(verifyFail - fails.size()).append("\n");
+            if (verifyFail - notDeclared > fails.size()) {
+                msg.append("• и ещё ").append(verifyFail - notDeclared - fails.size()).append("\n");
             }
         }
         if (log.contains("Root не дан")) {
             msg.append("\nRoot не дан. Разреши пакет в KernelSU. Строка статуса сверху как раз про это.\n");
-        } else if (log.contains("system нет ответа")) {
-            msg.append("\nМост молчит. В LSPosed нужна галочка на пакет android и перезагрузка.\n");
         }
         if (on("opt_logfile")) {
             msg.append("\nТот же текст дописан в файл:\n").append(LOG_FILE)

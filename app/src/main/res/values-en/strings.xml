@@ -28,7 +28,7 @@
     <string name="show_system">Show system apps</string>
     <string name="remember_picked">Remember selected</string>
     <string name="rights_block">Permissions</string>
-    <string name="rights_hint">Turn a switch off to skip that kind of grant. Everything is on by default, including the accessibility service: that grant works and has been verified.</string>
+    <string name="rights_hint">Turn a switch off to skip that kind of grant. Everything is on by default.</string>
     <string name="opt_runtime">Runtime permissions</string>
     <string name="opt_special">Special access</string>
     <string name="opt_battery">Disable battery optimization</string>

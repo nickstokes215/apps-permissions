@@ -28,7 +28,7 @@
     <string name="show_system">Показывать системные</string>
     <string name="remember_picked">Помнить выбранные</string>
     <string name="rights_block">Права доступа</string>
-    <string name="rights_hint">Сними тумблер, если этот вид прав выдавать не нужно. По умолчанию включено всё, включая сервис специальных возможностей: он выдаётся и это проверено.</string>
+    <string name="rights_hint">Сними тумблер, если этот вид прав выдавать не нужно. По умолчанию включено всё.</string>
     <string name="opt_runtime">Обычные разрешения</string>
     <string name="opt_special">Специальный доступ</string>
     <string name="opt_battery">Снять энергосбережение</string>
