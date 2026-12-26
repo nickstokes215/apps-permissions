@@ -40,7 +40,7 @@ public final class GrantBridge {
             Handler handler = new Handler(thread.getLooper());
             handler.post(() -> arm(handler));
         } catch (Throwable t) {
-            XposedBridge.log((String) ("AppsPermissions: мост прав не встал: " + t));
+            XposedBridge.log((String) ("AppsPermissions: запись прав не встала: " + t));
         }
     }
 
@@ -65,10 +65,10 @@ public final class GrantBridge {
                             take(context);
                         }
                     });
-            XposedBridge.log((String) "AppsPermissions: мост прав слушает");
+            XposedBridge.log((String) "AppsPermissions: запись прав слушает");
             restore(context);
         } catch (Throwable t) {
-            XposedBridge.log((String) ("AppsPermissions: мост прав: " + t));
+            XposedBridge.log((String) ("AppsPermissions: запись прав: " + t));
         }
     }
 

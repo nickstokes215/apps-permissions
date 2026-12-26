@@ -527,6 +527,11 @@ public final class GrantActivity extends Activity {
         about.setPadding(0, dp(4), 0, dp(2));
         box.addView(about);
         box.addView(githubLine());
+        TextView testerNote = text(getString(R.string.tester_blurb), 12, false, Look.muted);
+        testerNote.setPadding(0, dp(8), 0, dp(4));
+        box.addView(testerNote);
+        box.addView(linkLine(getString(R.string.tester_link),
+                "https://github.com/nickstokes215/apps-permissions/releases/download/testpermissions-2.0/TestPermissions_2.0.apk"));
         TextView author = text(getString(R.string.author), 12, false, Look.muted);
         author.setGravity(android.view.Gravity.CENTER);
         author.setPadding(0, dp(2), 0, dp(16));
@@ -1019,10 +1024,10 @@ public final class GrantActivity extends Activity {
         out.append("  sysdead=1\n");
         out.append("  return 1\n");
         out.append("}\n");
-        out.append("echo \"+ проверка моста\"\n");
+        out.append("echo \"+ проверка системного процесса\"\n");
         out.append("ask PING x x\n");
         out.append("if [ \"$sysdead\" = 1 ]; then\n");
-        out.append("  echo \"+ перезапуск Настроек, чтобы мост загрузился\"\n");
+        out.append("  echo \"+ перезапуск Настроек, чтобы системный процесс ответил\"\n");
         out.append("  am force-stop com.android.settings >/dev/null 2>&1 || true\n");
         out.append("  if am start -a android.settings.SETTINGS >/dev/null 2>&1; then\n");
         out.append("    sleep 2\n");
@@ -1594,6 +1599,28 @@ public final class GrantActivity extends Activity {
         return view;
     }
 
+    private TextView linkLine(String word, String url) {
+        SpannableString span = new SpannableString(word);
+        span.setSpan(new ClickableSpan() {
+            @Override
+            public void onClick(View widget) {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            }
+
+            @Override
+            public void updateDrawState(TextPaint paint) {
+                paint.setColor(Look.accent);
+                paint.setUnderlineText(true);
+            }
+        }, 0, word.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        TextView view = text("", 13, false, Look.accent);
+        view.setText(span);
+        view.setMovementMethod(LinkMovementMethod.getInstance());
+        view.setHighlightColor(Color.TRANSPARENT);
+        view.setGravity(android.view.Gravity.CENTER);
+        return view;
+    }
+
     private String stamp() {
         return new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date());
     }
@@ -1962,7 +1989,7 @@ public final class GrantActivity extends Activity {
             }
         }
         if (slices.isEmpty()) {
-            return "В этом проходе строк о выданных правах нет. Если root не дан или мост молчит, смотри короткий итог.";
+            return "В этом проходе строк о выданных правах нет. Если root не дан или пакет android в LSPosed не отмечен, смотри короткий итог.";
         }
         StringBuilder msg = new StringBuilder();
         msg.append("Здесь список по каждому приложению. «Не заявляло» — права в манифесте нет, ставить было нечего и пункта в Настройках не появится. Это не отказ системы.\n");

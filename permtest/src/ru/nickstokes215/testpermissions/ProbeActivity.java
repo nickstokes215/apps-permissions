@@ -29,10 +29,15 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -42,7 +47,8 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.6. Кнопка «Запросить root» зовёт su и пишет, Magisk это или KernelSU/APatch.
+ * Версия 2.0. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
+ * Уже включённый VPN этот экран сам не гасит.
  * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
 public final class ProbeActivity extends Activity {
@@ -56,7 +62,12 @@ public final class ProbeActivity extends Activity {
     private LinearLayout list;
     private LinearLayout accessBox;
     private boolean asking;
-    private boolean vpnQueued;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private TextView speedView;
+    private EditText noteTitle;
+    private EditText noteBody;
+    private EditText noteDelay;
+    private EditText toastBody;
     private final ArrayList<String> rootLines = new ArrayList<String>();
     private final ArrayList<Integer> rootColors = new ArrayList<Integer>();
 
@@ -68,26 +79,29 @@ public final class ProbeActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(0, 0, 0, dp(24));
         root.addView(line("Тестовое приложение", 22, true, 0xFFFFFFFF));
-        TextView lead = line("Пакет ru.nickstokes215.testpermissions, версия 1.9. Это не рабочая программа, а стенд для модуля «Выдача привилегий» (ru.nickstokes215.appspermissions). Стенд объявляет почти все права, которые бывают у обычного пакета, и показывает, что система реально записала. Модуль «Настройки 1+» (ru.nickstokes215.settings1plus) права больше не выдаёт: с 5.00 этим занимается только «Выдача привилегий». Область того модуля — пакет android. Область «Настроек 1+» — Настройки, SystemUI, капсула, лаунчер.", 14, false, 0xFFB5B5B5);
+        boolean detailed = detailed();
+        TextView lead = line(detailed
+                ? "Пакет ru.nickstokes215.testpermissions, версия 2.0. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и тосты, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. VPN, уведомления, тосты и скорость идут отдельными кнопками. Уже включённый VPN здесь не отключается: пустой VpnService не стартует."
+                : "Пакет ru.nickstokes215.testpermissions, версия 2.0. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав и не трогает текущий VPN.",
+                14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
-        TextView legend = line("Зелёное «выдано» — система приняла. Красное — отказ в том, что приложение само просит и экран умеет прочитать. Серое «подпись» — право объявлено, модуль пробует pm grant, но Android обычному пакету его не сохраняет. Это не дыра в списке. Жёлтое — режим есть, но этот экран его не читает. Жёлтое и серое отказом не являются.", 13, false, 0xFFB5B5B5);
-        legend.setPadding(0, 0, 0, dp(8));
-        root.addView(legend);
+        root.addView(modeRow(detailed));
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         Button ask = button("Запросить все");
         ask.setOnClickListener(v -> {
             asking = true;
-            vpnQueued = true;
             askNext();
         });
-        Button vpn = button("Запросить VPN");
-        vpn.setOnClickListener(v -> askVpn());
         buttons.addView(ask, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        gap.leftMargin = dp(8);
-        buttons.addView(vpn, gap);
+        if (detailed) {
+            Button vpn = button("Запросить VPN");
+            vpn.setOnClickListener(v -> askVpn());
+            LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            gap.leftMargin = dp(8);
+            buttons.addView(vpn, gap);
+        }
         root.addView(buttons);
         LinearLayout extra = new LinearLayout(this);
         extra.setOrientation(LinearLayout.HORIZONTAL);
@@ -107,23 +121,18 @@ public final class ProbeActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rootAskLp.topMargin = dp(8);
         root.addView(rootAsk, rootAskLp);
-        TextView accessHead = line("Запросить специальный доступ", 18, true, 0xFFFFFFFF);
-        accessHead.setPadding(0, dp(14), 0, dp(4));
-        root.addView(accessHead);
-        TextView accessNote = line("Кнопки ниже только открывают системную страницу. Сам пакет попадает в список так. Будильники: в 1.9 снято USE_EXACT_ALARM, из-за него Android прятал пакет. Если пакет всё ещё в белом списке батареи, страница «Будильники и напоминания» его тоже прячет — это правило системы. Wi-Fi: в 1.9 снято NETWORK_SETTINGS, из-за него список «Управление Wi-Fi» пакет не показывал. Платные SMS и запуск NFC-меткой система показывает только после записи: её делает «Выдача привилегий» 1.15, когда включён специальный доступ. До этой записи списки пустые для этого пакета, даже если право написано в манифесте.", 15, false, 0xFFB5B5B5);
-        accessNote.setPadding(0, 0, 0, dp(6));
-        root.addView(accessNote);
-        root.addView(requestButton("Запросить будильники и напоминания", v -> askAlarms()));
-        root.addView(requestButton("Запросить управление Wi-Fi", v -> askWifi()));
-        root.addView(requestButton("Запросить премиум-SMS", v -> askPremium()));
-        root.addView(requestButton("Открыть NFC для метки", v -> askNfc()));
+        addNotes(root, detailed);
+        addToasts(root, detailed);
+        addSpeed(root, detailed);
+        if (detailed) {
+            addCatalog(root);
+        }
         accessBox = new LinearLayout(this);
-        accessBox.setOrientation(LinearLayout.VERTICAL);
-        accessBox.setPadding(0, dp(6), 0, dp(4));
-        root.addView(accessBox);
-        TextView guide = line("Как читать. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ именно в том, что приложение само просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, модуль вызывает pm grant, Android отвечает «not a changeable permission type» и ничего не сохраняет. Это не пропавший пункт списка. Так устроены права подписи и privileged: их может держать только системный пакет. Жёлтое — режим объявлен, но этот экран его не читает. Жёлтое и серое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает даже от root. Приложение тут ни при чём. «Запросить все» открывает диалоги опасных прав, голосовую почту включает в этот же список, потом VPN. «Запросить root» вызывает su. Magisk показывает своё окно. KernelSU и APatch окно не поднимают: если uid не 0, придёт уведомление, право надо выдать в их менеджере на этот пакет. «Проверить через root» читает белый список батареи, корзину простоя, appops и XML Oxygen. «Экраны прав» открывает системные страницы и остаётся на них. Администратор и энергосбережение — это списки, не диалог, который сразу закрывается, если право уже стоит.", 15, false, 0xFFB5B5B5);
-        guide.setPadding(0, dp(8), 0, dp(4));
-        root.addView(guide);
+        if (detailed) {
+            TextView guide = line("Как читать список ниже. Зелёное — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит. Серое «подпись» — право в манифесте есть, обычному пакету Android отвечает, что тип не меняется, и ничего не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. «Запросить root» вызывает su. Magisk показывает своё окно. KernelSU и APatch окно не поднимают: если uid не 0, придёт уведомление, право выдаётся в их менеджере на этот пакет. «Проверить через root» читает белый список батареи, корзину простоя, appops и XML Oxygen. «Экраны прав» открывает системную страницу и остаётся на ней.", 14, false, 0xFFB5B5B5);
+            guide.setPadding(0, dp(8), 0, dp(4));
+            root.addView(guide);
+        }
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         root.addView(list);
@@ -200,19 +209,7 @@ public final class ProbeActivity extends Activity {
         }
         if (need.isEmpty()) {
             asking = false;
-            if (vpnQueued) {
-                vpnQueued = false;
-                Intent prepare = VpnService.prepare(this);
-                if (prepare != null) {
-                    try {
-                        startActivity(prepare);
-                        Toast.makeText(this, "Диалоги прав кончились. Открыт запрос VPN.", Toast.LENGTH_LONG).show();
-                        return;
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }
-            Toast.makeText(this, "Диалоги кончились. Остальное ставит модуль.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Диалоги опасных прав кончились. VPN этот проход не открывает.", Toast.LENGTH_LONG).show();
             show();
             return;
         }
@@ -307,16 +304,7 @@ public final class ProbeActivity extends Activity {
     }
 
     private void fillAccess() {
-        if (accessBox == null) {
-            return;
-        }
-        accessBox.removeAllViews();
-        AlarmManager alarms = (AlarmManager) getSystemService(ALARM_SERVICE);
-        boolean alarm = alarms != null && Build.VERSION.SDK_INT >= 31 && alarms.canScheduleExactAlarms();
-        accessBox.addView(specialLine("Будильники и напоминания", alarm));
-        accessBox.addView(specialLine("Управление Wi-Fi", opAllowed("android:change_wifi_state")));
-        accessBox.addView(specialLine("Премиум-SMS", opAllowed("android:sms_financial_transactions")));
-        accessBox.addView(specialLine("Запуск NFC-меткой", nfcReady()));
+        // Отдельный блок из четырёх строк убран: те же пункты есть в общем списке и в «Экранах прав».
     }
 
     private TextView specialLine(String name, boolean on) {
@@ -823,6 +811,469 @@ public final class ProbeActivity extends Activity {
         }
     }
 
+    private boolean detailed() {
+        return "detail".equals(getSharedPreferences("probe", MODE_PRIVATE).getString("mode", "simple"));
+    }
+
+    private LinearLayout modeRow(boolean detailed) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(4), 0, dp(8));
+        Button simple = button("Простой");
+        Button full = button("Подробный");
+        simple.setOnClickListener(v -> {
+            getSharedPreferences("probe", MODE_PRIVATE).edit().putString("mode", "simple").apply();
+            recreate();
+        });
+        full.setOnClickListener(v -> {
+            getSharedPreferences("probe", MODE_PRIVATE).edit().putString("mode", "detail").apply();
+            recreate();
+        });
+        if (!detailed) {
+            simple.setEnabled(false);
+        } else {
+            full.setEnabled(false);
+        }
+        row.addView(simple, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        gap.leftMargin = dp(8);
+        row.addView(full, gap);
+        return row;
+    }
+
+    private EditText field(String value, String hint) {
+        EditText edit = new EditText(this);
+        edit.setText(value);
+        edit.setHint(hint);
+        edit.setSingleLine(true);
+        edit.setTextColor(0xFFFFFFFF);
+        edit.setHintTextColor(0xFF8A8A8A);
+        return edit;
+    }
+
+    private void addNotes(LinearLayout root, boolean detailed) {
+        root.addView(head("Уведомления"));
+        if (detailed) {
+            TextView note = line("Четыре канала: «Сразу» со звуком, «Тихий» без звука, «Постоянный» не смахивается, «С задержкой» приходит через указанное число секунд, пока процесс жив. Если приложение закроют раньше, отложенное не уйдёт: будильник для этого не ставится, чтобы не трогать чужие будильники. Сначала нужно право на уведомления.", 13, false, 0xFFB5B5B5);
+            root.addView(note);
+        }
+        noteTitle = field("Проверка", "Заголовок");
+        noteBody = field("Тестовое уведомление", "Текст");
+        noteDelay = field("5", "Секунды");
+        root.addView(noteTitle);
+        root.addView(noteBody);
+        root.addView(noteDelay);
+        root.addView(requestButton("Отправить сразу", v -> postNote("tp_now", "Сразу", NotificationManager.IMPORTANCE_HIGH, false, 0)));
+        root.addView(requestButton("Отправить тихий", v -> postNote("tp_quiet", "Тихий", NotificationManager.IMPORTANCE_LOW, false, 0)));
+        root.addView(requestButton("Отправить постоянный", v -> postNote("tp_stay", "Постоянный", NotificationManager.IMPORTANCE_LOW, true, 0)));
+        root.addView(requestButton("Отправить с задержкой", v -> {
+            int sec = 5;
+            try {
+                sec = Integer.parseInt(noteDelay.getText().toString().trim());
+            } catch (Throwable ignored) {
+            }
+            if (sec < 1) {
+                sec = 1;
+            }
+            if (sec > 600) {
+                sec = 600;
+            }
+            final int wait = sec;
+            Toast.makeText(this, "Уведомление через " + wait + " с", Toast.LENGTH_SHORT).show();
+            handler.postDelayed(() -> postNote("tp_delay", "С задержкой", NotificationManager.IMPORTANCE_DEFAULT, false, 0), wait * 1000L);
+        }));
+    }
+
+    private void postNote(String channel, String channelName, int importance, boolean ongoing, int ignored) {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 9);
+            Toast.makeText(this, "Сначала разреши уведомления и нажми ещё раз", Toast.LENGTH_LONG).show();
+            return;
+        }
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (nm == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel made = new NotificationChannel(channel, channelName, importance);
+            if (NotificationManager.IMPORTANCE_LOW == importance) {
+                made.setSound(null, null);
+            }
+            nm.createNotificationChannel(made);
+        }
+        String title = noteTitle.getText() == null ? "Проверка" : noteTitle.getText().toString();
+        String text = noteBody.getText() == null ? "" : noteBody.getText().toString();
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, channel)
+                : new Notification.Builder(this);
+        builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setAutoCancel(!ongoing)
+                .setOngoing(ongoing);
+        nm.notify(channel.hashCode(), builder.build());
+        Toast.makeText(this, "Уведомление поставлено в канал «" + channelName + "»", Toast.LENGTH_SHORT).show();
+    }
+
+    private void addToasts(LinearLayout root, boolean detailed) {
+        root.addView(head("Тосты"));
+        if (detailed) {
+            root.addView(line("Короткий и длинный — обычный системный тост. На Android 11 и новее приложение не может само выбрать угол: система ставит тост внизу. «Сверху», «по центру» и «снизу» рисуют своё окно и работают только если уже выдан показ поверх других окон. Иначе будет обычный тост. Текущий VPN это не трогает.", 13, false, 0xFFB5B5B5));
+        }
+        toastBody = field("Проверка тоста", "Текст тоста");
+        root.addView(toastBody);
+        root.addView(requestButton("Короткий", v -> showProbeToast(false, 1, 0)));
+        root.addView(requestButton("Длинный", v -> showProbeToast(true, 1, 0)));
+        if (detailed) {
+            root.addView(requestButton("Три подряд", v -> showProbeToast(false, 3, 0)));
+            root.addView(requestButton("Сверху", v -> showProbeToast(true, 1, android.view.Gravity.TOP)));
+            root.addView(requestButton("По центру", v -> showProbeToast(true, 1, android.view.Gravity.CENTER)));
+            root.addView(requestButton("Снизу", v -> showProbeToast(false, 1, android.view.Gravity.BOTTOM)));
+        }
+    }
+
+    private void showProbeToast(boolean longToast, int count, int gravity) {
+        String text = toastBody.getText() == null ? "" : toastBody.getText().toString();
+        if (text.length() == 0) {
+            text = "Проверка тоста";
+        }
+        final String shown = text;
+        for (int i = 0; i < count; i++) {
+            handler.postDelayed(() -> {
+                if (gravity != 0 && Settings.canDrawOverlays(this)) {
+                    overlayToast(shown, gravity, longToast ? 3200 : 1600);
+                } else {
+                    Toast.makeText(this, shown, longToast ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();
+                }
+            }, i * 700L);
+        }
+    }
+
+    private void overlayToast(String text, int gravity, int ms) {
+        try {
+            TextView view = line(text, 15, false, 0xFFFFFFFF);
+            view.setBackgroundColor(0xEE222222);
+            view.setPadding(dp(16), dp(10), dp(16), dp(10));
+            android.view.WindowManager wm = (android.view.WindowManager) getSystemService(WINDOW_SERVICE);
+            android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Build.VERSION.SDK_INT >= 26
+                            ? android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                            : android.view.WindowManager.LayoutParams.TYPE_PHONE,
+                    android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                    android.graphics.PixelFormat.TRANSLUCENT);
+            lp.gravity = gravity | android.view.Gravity.CENTER_HORIZONTAL;
+            if (gravity == android.view.Gravity.TOP) {
+                lp.y = dp(48);
+            }
+            wm.addView(view, lp);
+            handler.postDelayed(() -> {
+                try {
+                    wm.removeView(view);
+                } catch (Throwable ignored) {
+                }
+            }, ms);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Своё окно не встало: " + t.getClass().getSimpleName(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void addSpeed(LinearLayout root, boolean detailed) {
+        root.addView(head("Скорость сети"));
+        if (detailed) {
+            root.addView(line("Сначала короткий запрос к ya.ru, это задержка. Потом загрузка одного файла, около 6 МБ, не дольше 20 секунд. Если адрес не открылся, берётся запасной. Это не рейтинг оператора: один поток, без нескольких серверов. Уже включённый VPN не отключается, замер идёт через ту сеть, которая сейчас работает.", 13, false, 0xFFB5B5B5));
+        }
+        speedView = line("Ещё не мерили.", 14, false, 0xFFB5B5B5);
+        root.addView(speedView);
+        root.addView(requestButton("Проверить скорость", v -> runSpeed()));
+    }
+
+    private void runSpeed() {
+        speedView.setText("Меряю…");
+        speedView.setTextColor(0xFFF6C445);
+        new Thread(() -> {
+            StringBuilder report = new StringBuilder();
+            try {
+                long t0 = SystemClock.elapsedRealtime();
+                java.net.HttpURLConnection ping = (java.net.HttpURLConnection) new java.net.URL("https://ya.ru").openConnection();
+                ping.setConnectTimeout(8000);
+                ping.setReadTimeout(8000);
+                ping.setRequestMethod("HEAD");
+                ping.setInstanceFollowRedirects(true);
+                int code = ping.getResponseCode();
+                long latency = SystemClock.elapsedRealtime() - t0;
+                ping.disconnect();
+                report.append("Задержка ya.ru: ").append(latency).append(" мс, ответ ").append(code).append(".\n");
+            } catch (Throwable t) {
+                report.append("Задержка не прочиталась: ").append(t.getClass().getSimpleName()).append(".\n");
+            }
+            String[] urls = {
+                    "https://speed.cloudflare.com/__down?bytes=6000000",
+                    "https://proof.ovh.net/files/10Mb.dat"
+            };
+            boolean got = false;
+            for (int i = 0; i < urls.length && !got; i++) {
+                java.net.HttpURLConnection conn = null;
+                try {
+                    conn = (java.net.HttpURLConnection) new java.net.URL(urls[i]).openConnection();
+                    conn.setConnectTimeout(12000);
+                    conn.setReadTimeout(20000);
+                    conn.setRequestProperty("User-Agent", "TestPermissions/2.0");
+                    java.io.InputStream in = conn.getInputStream();
+                    byte[] buf = new byte[16384];
+                    long bytes = 0;
+                    long start = SystemClock.elapsedRealtime();
+                    int n;
+                    while ((n = in.read(buf)) > 0 && SystemClock.elapsedRealtime() - start < 20000L) {
+                        bytes += n;
+                    }
+                    in.close();
+                    long ms = Math.max(1L, SystemClock.elapsedRealtime() - start);
+                    if (bytes < 100000L) {
+                        report.append("Мало данных с ").append(urls[i]).append(" (").append(bytes).append(" байт).\n");
+                        continue;
+                    }
+                    double mbps = (bytes * 8.0 / 1000000.0) / (ms / 1000.0);
+                    report.append(String.format(java.util.Locale.US, "Загрузка: %.2f Мбит/с, %d КБ за %d мс.",
+                            mbps, bytes / 1024L, ms));
+                    got = true;
+                } catch (Throwable t) {
+                    report.append("Адрес не открылся: ").append(t.getClass().getSimpleName()).append(".\n");
+                } finally {
+                    if (conn != null) {
+                        conn.disconnect();
+                    }
+                }
+            }
+            if (!got) {
+                report.append("Скорость не посчитана: оба адреса недоступны.");
+            }
+            String text = report.toString();
+            handler.post(() -> {
+                speedView.setText(text);
+                speedView.setTextColor(0xFF7DCEA0);
+            });
+        }, "speed").start();
+    }
+
+    private void addCatalog(LinearLayout root) {
+        root.addView(head("Запросы по одному"));
+        root.addView(line("Каждая кнопка открывает только свой системный запрос. «Запросить все» их не нажимает. VPN здесь отдельный: согласие на новый туннель спрашивается только этой кнопкой и само соединение не стартует.", 13, false, 0xFFB5B5B5));
+        catalog(root, "Поверх других окон",
+                "Страница разрешения рисовать поверх чужих окон. Пока оно выключено, свои тосты сверху и по центру не встанут.",
+                this::askOverlay);
+        catalog(root, "Изменение системных настроек",
+                "Право WRITE_SETTINGS. Без него пакет не может писать яркость, таймаут экрана и другие системные настройки.",
+                this::askWriteSettings);
+        catalog(root, "Все файлы",
+                "Доступ ко всему хранилищу, не только к своим каталогам и выбранным фото. На Android 11 и новее это отдельная страница.",
+                this::askAllFiles);
+        catalog(root, "Будильники и напоминания",
+                "Страница точных будильников. Кнопка только открывает её. Если пакет скрыт правилом батареи, список может быть пуст для него — это правило системы, не текст этого экрана.",
+                this::askAlarms);
+        catalog(root, "Управление Wi-Fi",
+                "Страница, где пакету разрешают менять состояние Wi-Fi. Это не подробный журнал сетей.",
+                this::askWifi);
+        catalog(root, "Премиум-SMS",
+                "Список платных SMS. Пока система не записала пакет, список для него пустой, даже если право есть в манифесте.",
+                this::askPremium);
+        catalog(root, "NFC-метка",
+                "Страница NFC. Запуск меткой появляется в списке после отдельной записи, само открытие страницы запись не делает.",
+                this::askNfc);
+        catalog(root, "Данные об использовании",
+                "Доступ к статистике использования приложений. Его спрашивают лаунчеры, экономия батареи и родительский контроль.",
+                this::askUsage);
+        catalog(root, "Установка пакетов",
+                "Разрешение ставить APK из этого приложения, не из магазина.",
+                this::askInstall);
+        catalog(root, "Энергосбережение",
+                "Просьба не ограничивать батарею. Система покажет свой диалог. Если пакет уже в белом списке, диалог может сразу закрыться.",
+                this::askBattery);
+        catalog(root, "Не беспокоить",
+                "Доступ к политике «Не беспокоить»: читать и менять её может только тот, кого пустили на эту страницу.",
+                this::askDnd);
+        catalog(root, "Слушатель уведомлений",
+                "Список доступа к уведомлениям. Здесь включается служба именно этого пакета, если она объявлена.",
+                this::askListener);
+        catalog(root, "Специальные возможности",
+                "Общий список служб. Служба этого пакета в нём есть и сама ничего не делает: пункт нужен, чтобы его можно было включить.",
+                () -> openFirst(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        catalog(root, "Администратор устройства",
+                "Если администратор этого пакета ещё не включён, откроется запрос. Если уже включён — список администраторов, а не окно, которое сразу гаснет.",
+                () -> openScreen(0));
+        catalog(root, "Полный экран уведомления",
+                "Разрешение показывать уведомление на весь экран, как входящий звонок. На Android 14 это отдельная страница.",
+                this::askFullScreen);
+        catalog(root, "VPN",
+                "Только диалог согласия. Пустая служба VPN не запускается, уже работающий туннель из-за одной этой кнопки не рвётся. Если согласие уже есть, будет тост и всё.",
+                this::askVpn);
+        catalog(root, "Приложение для отладки",
+                "Пытается записать этот пакет в debug_app, тот самый пункт «выбрать приложение для отладки». Без права писать защищённые настройки запись не встанет, и экран честно напишет отказ. Рядом открываются параметры разработчика, если прошивка их пускает.",
+                this::askDebug);
+        catalog(root, "Запись экрана",
+                "Системный диалог захвата экрана. Если согласиться, захват сразу останавливается: видео никуда не пишется, проверяется только то, что диалог открылся.",
+                this::askProjection);
+        catalog(root, "Роль SMS",
+                "Просит сделать этот пакет приложением для SMS по умолчанию. Это меняет обработчик сообщений. В «Запросить все» этой кнопки нет. Своей настоящей SMS-программы у пакета нет, после проверки роль лучше вернуть своему приложению.",
+                this::askSmsRole);
+        catalog(root, "Отпечаток",
+                "Системное окно биометрии. Отпечаток никуда не отправляется, результат только в тосте.",
+                this::askBiometric);
+    }
+
+    private void catalog(LinearLayout root, String title, String about, Runnable action) {
+        TextView name = line(title, 16, true, 0xFFFFFFFF);
+        name.setPadding(0, dp(10), 0, 0);
+        root.addView(name);
+        root.addView(line(about, 13, false, 0xFFB5B5B5));
+        root.addView(requestButton("Запросить: " + title, v -> action.run()));
+    }
+
+    private void askOverlay() {
+        openFirst(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+    }
+
+    private void askWriteSettings() {
+        openFirst(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + getPackageName())));
+    }
+
+    private void askAllFiles() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            openFirst(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName())));
+        } else {
+            Toast.makeText(this, "На этой версии Android отдельной страницы нет", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void askUsage() {
+        openFirst(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
+    }
+
+    private void askInstall() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            openFirst(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+        }
+    }
+
+    private void askBattery() {
+        openFirst(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())),
+                new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+    }
+
+    private void askDnd() {
+        openFirst(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
+    }
+
+    private void askListener() {
+        openFirst(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+    }
+
+    private void askFullScreen() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            openFirst(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())));
+        } else {
+            Toast.makeText(this, "Отдельная страница полного экрана есть с Android 14", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void askDebug() {
+        boolean wrote = false;
+        try {
+            Settings.Global.putString(getContentResolver(), Settings.Global.DEBUG_APP, getPackageName());
+            wrote = getPackageName().equals(Settings.Global.getString(getContentResolver(), Settings.Global.DEBUG_APP));
+        } catch (Throwable ignored) {
+        }
+        Toast.makeText(this, wrote
+                ? "Пакет записан как приложение для отладки"
+                : "Запись не встала: нет права писать защищённые настройки", Toast.LENGTH_LONG).show();
+        openFirst(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+    }
+
+    private void askProjection() {
+        try {
+            android.media.projection.MediaProjectionManager mgr =
+                    (android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+            startActivityForResult(mgr.createScreenCaptureIntent(), 42);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Диалог записи экрана не открылся", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void askSmsRole() {
+        if (Build.VERSION.SDK_INT < 29) {
+            Toast.makeText(this, "Роли приложений есть с Android 10", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            android.app.role.RoleManager roles = (android.app.role.RoleManager) getSystemService(android.app.role.RoleManager.class);
+            if (roles == null || !roles.isRoleAvailable(android.app.role.RoleManager.ROLE_SMS)) {
+                Toast.makeText(this, "Роль SMS на этой прошивке недоступна", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (roles.isRoleHeld(android.app.role.RoleManager.ROLE_SMS)) {
+                Toast.makeText(this, "Роль SMS уже у этого пакета", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            startActivityForResult(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_SMS), 43);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Запрос роли не открылся", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void askBiometric() {
+        try {
+            android.os.CancellationSignal signal = new android.os.CancellationSignal();
+            android.hardware.biometrics.BiometricPrompt prompt = new android.hardware.biometrics.BiometricPrompt.Builder(this)
+                    .setTitle("Проверка отпечатка")
+                    .setDescription("Только тест. Отпечаток никуда не уходит.")
+                    .setNegativeButton("Отмена", command -> handler.post(command), (dialog, which) ->
+                            Toast.makeText(this, "Отмена", Toast.LENGTH_SHORT).show())
+                    .build();
+            prompt.authenticate(signal, command -> handler.post(command),
+                    new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) {
+                            Toast.makeText(ProbeActivity.this, "Отпечаток принят", Toast.LENGTH_SHORT).show();
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int errorCode, CharSequence errString) {
+                            Toast.makeText(ProbeActivity.this, "Отпечаток: " + errString, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+        } catch (Throwable t) {
+            Toast.makeText(this, "Окно отпечатка не открылось", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 42) {
+            if (resultCode == RESULT_OK && data != null) {
+                try {
+                    android.media.projection.MediaProjectionManager mgr =
+                            (android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+                    android.media.projection.MediaProjection projection = mgr.getMediaProjection(resultCode, data);
+                    if (projection != null) {
+                        projection.stop();
+                    }
+                } catch (Throwable ignored) {
+                }
+                Toast.makeText(this, "Диалог записи экрана прошёл. Запись сразу остановлена, файл не пишется.", Toast.LENGTH_LONG).show();
+            } else {
+                Toast.makeText(this, "Запись экрана отклонена", Toast.LENGTH_SHORT).show();
+            }
+        }
+        if (requestCode == 43) {
+            Toast.makeText(this, resultCode == RESULT_OK ? "Роль SMS принята" : "Роль SMS не принята", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void openScreens() {
         final String[] labels = {
                 "Администратор устройства",
@@ -850,7 +1301,7 @@ public final class ProbeActivity extends Activity {
         TextView title = line("Экраны прав", 18, true, 0xFFFFFFFF);
         title.setPadding(dp(8), dp(4), dp(8), dp(8));
         box.addView(title);
-        TextView note = line("Список тёмный специально: системный диалог на Oxygen открывался белым. Пункт открывает страницу и остаётся на ней.", 13, false, 0xFFB5B5B5);
+        TextView note = line("Пункт открывает системную страницу и остаётся на ней. Список показывает то, что пакет реально может запросить или куда система его пускает.", 13, false, 0xFFB5B5B5);
         note.setPadding(dp(8), 0, dp(8), dp(8));
         box.addView(note);
         for (int i = 0; i < labels.length; i++) {

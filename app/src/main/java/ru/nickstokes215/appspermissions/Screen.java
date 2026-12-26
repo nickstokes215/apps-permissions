@@ -73,9 +73,10 @@ public final class Screen {
                     top = activity.getResources().getDimensionPixelSize(id);
                 }
             }
-            // Только системные панели и вырез. Лишний боковой зазор не добавляем:
-            // он выглядел как рамка и прокрутку под статус-баром не лечил.
-            view.setPadding(left, top, right, bottom);
+            // Системные панели не дают тексту заехать под статус-бар.
+            // Сбоку отдельно 20 dp: жест сам боковой зазор не даёт, без него текст липнет к краю.
+            int side = Math.round(20 * activity.getResources().getDisplayMetrics().density);
+            view.setPadding(left + side, top, right + side, bottom);
             if (view instanceof android.view.ViewGroup) {
                 ((android.view.ViewGroup) view).setClipToPadding(true);
             }

@@ -18,7 +18,7 @@ public final class MainHook implements IXposedHookLoadPackage {
         try {
             GrantBridge.install();
         } catch (Throwable t) {
-            XposedBridge.log((String) ("AppsPermissions: мост не встал: " + t));
+            XposedBridge.log((String) ("AppsPermissions: хук не встал: " + t));
         }
     }
 }
