@@ -68,7 +68,7 @@ public final class ProbeActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(0, 0, 0, dp(24));
         root.addView(line("Тестовое приложение", 22, true, 0xFFFFFFFF));
-        TextView lead = line("Пакет ru.nickstokes215.testpermissions, версия 1.7. Это не рабочая программа, а стенд для модуля «Выдача привилегий» (ru.nickstokes215.appspermissions). Стенд объявляет почти все права, которые бывают у обычного пакета, и показывает, что система реально записала. Модуль «Настройки 1+» (ru.nickstokes215.settings1plus) права больше не выдаёт: с 5.00 этим занимается только «Выдача привилегий». Область того модуля — пакет android. Область «Настроек 1+» — Настройки, SystemUI, капсула, лаунчер.", 14, false, 0xFFB5B5B5);
+        TextView lead = line("Пакет ru.nickstokes215.testpermissions, версия 1.8. Это не рабочая программа, а стенд для модуля «Выдача привилегий» (ru.nickstokes215.appspermissions). Стенд объявляет почти все права, которые бывают у обычного пакета, и показывает, что система реально записала. Модуль «Настройки 1+» (ru.nickstokes215.settings1plus) права больше не выдаёт: с 5.00 этим занимается только «Выдача привилегий». Область того модуля — пакет android. Область «Настроек 1+» — Настройки, SystemUI, капсула, лаунчер.", 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
         TextView legend = line("Зелёное «выдано» — система приняла. Красное — отказ в том, что приложение само просит и экран умеет прочитать. Серое «подпись» — право объявлено, модуль пробует pm grant, но Android обычному пакету его не сохраняет. Это не дыра в списке. Жёлтое — режим есть, но этот экран его не читает. Жёлтое и серое отказом не являются.", 13, false, 0xFFB5B5B5);
@@ -107,17 +107,52 @@ public final class ProbeActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rootAskLp.topMargin = dp(8);
         root.addView(rootAsk, rootAskLp);
-        TextView guide = line("Как читать. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ именно в том, что приложение само просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, модуль вызывает pm grant, Android отвечает «not a changeable permission type» и ничего не сохраняет. Это не пропавший пункт списка. Так устроены права подписи и privileged: их может держать только системный пакет. Жёлтое — режим объявлен, но этот экран его не читает. Жёлтое и серое отказом не считаются. ADD_VOICEMAIL на Oxygen часто остаётся красным: это право оператора, обычный пакет его не получает даже от root. «Запросить все» открывает диалоги опасных прав, голосовую почту включает в этот же список, потом VPN. «Запросить root» вызывает su. Magisk показывает своё окно. KernelSU и APatch окно не поднимают: если uid не 0, придёт уведомление, право надо выдать в их менеджере на этот пакет. «Проверить через root» читает белый список батареи, корзину простоя, appops и XML Oxygen. «Экраны прав» открывает системные страницы и остаётся на них. Администратор и энергосбережение — это списки, не диалог, который сразу закрывается, если право уже стоит. «Запуск NFC-меткой» — это intent-фильтр, не галочка pm grant: зелёное значит, что NFC на телефоне включён и фильтр объявлен. Премиум-SMS — режим sms_financial_transactions. Управление Wi-Fi — change_wifi_state. Будильники и напоминания — canScheduleExactAlarms.", 13, false, 0xFFB5B5B5);
+        TextView accessHead = line("Запросить специальный доступ", 18, true, 0xFFFFFFFF);
+        accessHead.setPadding(0, dp(14), 0, dp(4));
+        root.addView(accessHead);
+        TextView accessNote = line("Это не обычные галочки pm grant. Кнопка открывает системную страницу, где право включается руками. Будильники — точные будильники этого пакета. Wi-Fi — список «Управление Wi-Fi». Премиум-SMS — список финансовых SMS. NFC-метка — не право, а фильтр в манифесте: страница NFC нужна, чтобы метка вообще могла запустить приложение.", 15, false, 0xFFB5B5B5);
+        accessNote.setPadding(0, 0, 0, dp(6));
+        root.addView(accessNote);
+        root.addView(requestButton("Запросить будильники и напоминания", v -> askAlarms()));
+        root.addView(requestButton("Запросить управление Wi-Fi", v -> askWifi()));
+        root.addView(requestButton("Запросить премиум-SMS", v -> askPremium()));
+        root.addView(requestButton("Открыть NFC для метки", v -> askNfc()));
+        accessBox = new LinearLayout(this);
+        accessBox.setOrientation(LinearLayout.VERTICAL);
+        accessBox.setPadding(0, dp(6), 0, dp(4));
+        root.addView(accessBox);
+        TextView guide = line("Как читать. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ именно в том, что приложение само просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, модуль вызывает pm grant, Android отвечает «not a changeable permission type» и ничего не сохраняет. Это не пропавший пункт списка. Так устроены права подписи и privileged: их может держать только системный пакет. Жёлтое — режим объявлен, но этот экран его не читает. Жёлтое и серое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает даже от root. Приложение тут ни при чём. «Запросить все» открывает диалоги опасных прав, голосовую почту включает в этот же список, потом VPN. «Запросить root» вызывает su. Magisk показывает своё окно. KernelSU и APatch окно не поднимают: если uid не 0, придёт уведомление, право надо выдать в их менеджере на этот пакет. «Проверить через root» читает белый список батареи, корзину простоя, appops и XML Oxygen. «Экраны прав» открывает системные страницы и остаётся на них. Администратор и энергосбережение — это списки, не диалог, который сразу закрывается, если право уже стоит.", 15, false, 0xFFB5B5B5);
         guide.setPadding(0, dp(8), 0, dp(4));
         root.addView(guide);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
+        root.addView(list);
         ScrollView scroll = new ScrollView(this);
-        scroll.addView(list);
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        root.setBackgroundColor(0xFF000000);
-        setContentView(root);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(true);
+        scroll.addView(root, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        scroll.setBackgroundColor(0xFF000000);
+        scroll.setPadding(dp(16), statusBar() + dp(8), dp(16), dp(16));
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = 0;
+            int bottom = 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                top = bars.top;
+                bottom = bars.bottom;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            if (top < statusBar()) {
+                top = statusBar();
+            }
+            v.setPadding(dp(16), top + dp(8), dp(16), Math.max(dp(16), bottom));
+            return insets;
+        });
+        scroll.requestApplyInsets();
+        setContentView(scroll);
     }
 
     @Override
@@ -960,7 +995,7 @@ public final class ProbeActivity extends Activity {
     private TextView line(String text, int sp, boolean bold, int color) {
         TextView view = new TextView(this);
         view.setText(text);
-        view.setTextSize(sp);
+        view.setTextSize(sp + 2);
         view.setTextColor(color);
         if (bold) {
             view.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -972,7 +1007,43 @@ public final class ProbeActivity extends Activity {
         Button view = new Button(this);
         view.setText(label);
         view.setAllCaps(false);
+        view.setTextSize(16);
         return view;
+    }
+
+    private Button requestButton(String label, android.view.View.OnClickListener click) {
+        Button view = button(label);
+        view.setOnClickListener(click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(6);
+        view.setLayoutParams(lp);
+        return view;
+    }
+
+    private void askAlarms() {
+        openFirst(
+                new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())),
+                new Intent().setClassName("com.android.settings",
+                        "com.android.settings.Settings$AlarmsAndRemindersActivity"));
+    }
+
+    private void askWifi() {
+        openFirst(
+                new Intent().setClassName("com.android.settings",
+                        "com.android.settings.Settings$ChangeWifiStateActivity"),
+                new Intent(Settings.ACTION_WIFI_SETTINGS));
+    }
+
+    private void askPremium() {
+        openFirst(
+                new Intent().setClassName("com.android.settings",
+                        "com.android.settings.Settings$PremiumSmsAccessActivity"),
+                new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+    }
+
+    private void askNfc() {
+        openFirst(new Intent(Settings.ACTION_NFC_SETTINGS));
     }
 
     private int statusBar() {
