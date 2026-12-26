@@ -1249,6 +1249,14 @@ public final class GrantActivity extends Activity {
                         .append(" | sed -n 's/.*uid://p' | tr -d '[:space:]')\n");
                 out.append("if [ -n \"$uid\" ]; then echo \"+ безлимит трафика uid $uid\"; ");
                 out.append("runtry cmd netpolicy add restrict-background-whitelist \"$uid\"; fi\n");
+                out.append("echo \"+ списки спецдоступа ").append(pkg).append("\"\n");
+                out.append("src=$(pm path ru.nickstokes215.appspermissions | head -n 1 | sed 's/package://')\n");
+                out.append("dex=/data/local/tmp/sysreg.dex\n");
+                out.append("if [ -n \"$src\" ]; then unzip -p \"$src\" assets/sysreg.dex > \"$dex\" 2>/dev/null; fi\n");
+                out.append("if [ -s \"$dex\" ]; then runtry su 1000 -c \"app_process -Djava.class.path=$dex /system/bin ru.nickstokes215.appspermissions.SysReg ")
+                        .append(pkg).append("\"; ");
+                out.append("else echo \"FAIL sysreg.dex не извлекся, платные SMS и NFC в системный список не записаны\"; fi\n");
+                out.append("echo \"NOTE Будильники: страница прячет пакет, если он в белом списке батареи или держит USE_EXACT_ALARM. Тестер 1.9 второе больше не просит. Wi-Fi: страница прятала пакет из-за NETWORK_SETTINGS, в 1.9 этого права нет.\"\n");
             }
             if (on("opt_idle")) {
                 out.append("echo \"+ простой ").append(pkg).append(" снять галочку\"\n");
