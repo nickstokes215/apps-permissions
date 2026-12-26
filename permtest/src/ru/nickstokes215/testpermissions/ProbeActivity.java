@@ -2,7 +2,12 @@ package ru.nickstokes215.testpermissions;
 
 import android.app.Activity;
 import android.app.AlarmManager;
-import android.app.AlertDialog;
+import android.app.Dialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Window;
 import android.app.AppOpsManager;
 import android.app.NotificationManager;
 import android.app.admin.DevicePolicyManager;
@@ -37,8 +42,8 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.5. Кнопка root читает то, чего обычному процессу не видно:
- * белый список, XML Oxygen, корзину и расхождение dumpsys с API.
+ * Версия 1.6. Кнопка «Запросить root» зовёт su и пишет, Magisk это или KernelSU/APatch.
+ * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
 public final class ProbeActivity extends Activity {
 
@@ -56,6 +61,7 @@ public final class ProbeActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        setTheme(android.R.style.Theme_DeviceDefault);
         super.onCreate(savedInstanceState);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -79,10 +85,10 @@ public final class ProbeActivity extends Activity {
         });
         root.requestApplyInsets();
         root.addView(line("Тестовое приложение", 22, true, 0xFFFFFFFF));
-        TextView lead = line("Пакет ru.nickstokes215.testpermissions, версия 1.5. «Запросить все» поднимает диалоги опасных прав и VPN. «Проверить через root» читает белый список, корзину, режимы appops и XML Oxygen. «Экраны прав» открывает системные страницы, которые модуль ставит сам.", 14, false, 0xFFB5B5B5);
+        TextView lead = line("Пакет ru.nickstokes215.testpermissions, версия 1.6. Это не рабочая программа, а стенд для модуля «Выдача привилегий» (ru.nickstokes215.appspermissions). Стенд объявляет почти все права, которые бывают у обычного пакета, и показывает, что система реально записала. Модуль «Настройки 1+» (ru.nickstokes215.settings1plus) права больше не выдаёт: с 5.00 этим занимается только «Выдача привилегий». Область того модуля — пакет android. Область «Настроек 1+» — Настройки, SystemUI, капсула, лаунчер.", 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
-        TextView legend = line("Красное — реальный отказ в том, что приложение запрашивает. Серое — подпись системы, тестер это не просит. Жёлтое — режим объявлен, но экран его не читает. Жёлтое и серое отказом не являются.", 13, false, 0xFFB5B5B5);
+        TextView legend = line("Зелёное «выдано» — система приняла. Красное — отказ в том, что приложение само просит и экран умеет прочитать. Серое «подпись» — право объявлено, модуль пробует pm grant, но Android обычному пакету его не сохраняет. Это не дыра в списке. Жёлтое — режим есть, но этот экран его не читает. Жёлтое и серое отказом не являются.", 13, false, 0xFFB5B5B5);
         legend.setPadding(0, 0, 0, dp(8));
         root.addView(legend);
         LinearLayout buttons = new LinearLayout(this);
@@ -112,6 +118,15 @@ public final class ProbeActivity extends Activity {
         extraGap.leftMargin = dp(8);
         extra.addView(screens, extraGap);
         root.addView(extra);
+        Button rootAsk = button("Запросить root");
+        rootAsk.setOnClickListener(v -> askRootKind());
+        LinearLayout.LayoutParams rootAskLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rootAskLp.topMargin = dp(8);
+        root.addView(rootAsk, rootAskLp);
+        TextView guide = line("Как читать. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ именно в том, что приложение само просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, модуль вызывает pm grant, Android отвечает «not a changeable permission type» и ничего не сохраняет. Это не пропавший пункт списка. Так устроены права подписи и privileged: их может держать только системный пакет. Жёлтое — режим объявлен, но этот экран его не читает. Жёлтое и серое отказом не считаются. ADD_VOICEMAIL на Oxygen часто остаётся красным: это право оператора, обычный пакет его не получает даже от root. «Запросить все» открывает диалоги опасных прав, голосовую почту включает в этот же список, потом VPN. «Запросить root» вызывает su. Magisk показывает своё окно. KernelSU и APatch окно не поднимают: если uid не 0, придёт уведомление, право надо выдать в их менеджере на этот пакет. «Проверить через root» читает белый список батареи, корзину простоя, appops и XML Oxygen. «Экраны прав» открывает системные страницы и остаётся на них. Администратор и энергосбережение — это списки, не диалог, который сразу закрывается, если право уже стоит. «Запуск NFC-меткой» — это intent-фильтр, не галочка pm grant: зелёное значит, что NFC на телефоне включён и фильтр объявлен. Премиум-SMS — режим sms_financial_transactions. Управление Wi-Fi — change_wifi_state. Будильники и напоминания — canScheduleExactAlarms.", 13, false, 0xFFB5B5B5);
+        guide.setPadding(0, dp(8), 0, dp(4));
+        root.addView(guide);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         ScrollView scroll = new ScrollView(this);
@@ -155,7 +170,8 @@ public final class ProbeActivity extends Activity {
                     }
                     try {
                         PermissionInfo meta = pm.getPermissionInfo(perm, 0);
-                        if (meta.getProtection() == PermissionInfo.PROTECTION_DANGEROUS) {
+                        if (meta.getProtection() == PermissionInfo.PROTECTION_DANGEROUS
+                                || "android.permission.ADD_VOICEMAIL".equals(perm)) {
                             need.add(perm);
                         }
                     } catch (Throwable ignored) {
@@ -255,7 +271,7 @@ public final class ProbeActivity extends Activity {
             }
         }
         if (!signature.isEmpty()) {
-            list.addView(head("Подпись системы. Тестер это не запрашивает, красным не считается"));
+            list.addView(head("Подпись системы. Право в манифесте есть, pm grant его пробует. Серое — прошивка тип не сохраняет. Красным не считается"));
             for (int i = 0; i < signature.size(); i++) {
                 list.addView(signature.get(i));
             }
@@ -268,6 +284,10 @@ public final class ProbeActivity extends Activity {
         special("Все файлы", Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager());
         AlarmManager alarms = (AlarmManager) getSystemService(ALARM_SERVICE);
         special("Точные будильники", alarms != null && Build.VERSION.SDK_INT >= 31 && alarms.canScheduleExactAlarms());
+        special("Будильники и напоминания", alarms != null && Build.VERSION.SDK_INT >= 31 && alarms.canScheduleExactAlarms());
+        special("Управление Wi-Fi", opAllowed("android:change_wifi_state"));
+        special("Премиум-SMS", opAllowed("android:sms_financial_transactions"));
+        named("Запуск NFC-меткой", nfcState(), nfcReady());
         NotificationManager notes = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         boolean full = notes != null && Build.VERSION.SDK_INT >= 34 && notes.canUseFullScreenIntent();
         special("Полный экран уведомления", full);
@@ -656,8 +676,108 @@ public final class ProbeActivity extends Activity {
         return "";
     }
 
+    private String nfcState() {
+        try {
+            android.nfc.NfcAdapter adapter = android.nfc.NfcAdapter.getDefaultAdapter(this);
+            if (adapter == null) {
+                return "на телефоне нет NFC, пункт в Настройках не появится";
+            }
+            return adapter.isEnabled()
+                    ? "фильтр метки объявлен, NFC включён"
+                    : "фильтр метки объявлен, NFC выключен";
+        } catch (Throwable ignored) {
+            return "не прочиталось";
+        }
+    }
+
+    private boolean nfcReady() {
+        try {
+            android.nfc.NfcAdapter adapter = android.nfc.NfcAdapter.getDefaultAdapter(this);
+            return adapter != null && adapter.isEnabled();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** Magisk сам показывает запрос. KernelSU и APatch — нет, их менеджер решает заранее. */
+    private void askRootKind() {
+        Toast.makeText(this, "Пробую su. Если менеджер Magisk спросит — разреши.", Toast.LENGTH_LONG).show();
+        new Thread(() -> {
+            String out = runSu("echo ROOT_UID $(id -u 2>/dev/null)\n"
+                    + "if [ -d /data/adb/magisk ] || [ -x /debug_ramdisk/magisk ] || command -v magisk >/dev/null 2>&1; then echo ROOT_KIND magisk; fi\n"
+                    + "if [ -d /data/adb/ksu ] || [ -x /data/adb/ksu/bin/ksud ]; then echo ROOT_KIND kernelsu; fi\n"
+                    + "if [ -d /data/adb/ap ] || [ -x /data/adb/apd ]; then echo ROOT_KIND apatch; fi\n"
+                    + "exit 0\n");
+            String kind = "не опознан";
+            boolean rooted = out.contains("ROOT_UID 0");
+            if (out.contains("ROOT_KIND magisk")) {
+                kind = "Magisk";
+            }
+            if (out.contains("ROOT_KIND kernelsu")) {
+                kind = "KernelSU";
+            }
+            if (out.contains("ROOT_KIND apatch")) {
+                kind = "APatch";
+            }
+            if (out.contains("ROOT_KIND magisk") && out.contains("ROOT_KIND kernelsu")) {
+                kind = "Magisk и KernelSU";
+            }
+            final String message;
+            if (rooted && (kind.equals("KernelSU") || kind.equals("APatch") || kind.contains("KernelSU"))) {
+                message = kind + ": root уже выдан. Эти менеджеры сами окно не показывают, право ставится у них.";
+            } else if (rooted) {
+                message = kind + ": root есть, su ответил uid 0.";
+            } else if (kind.equals("KernelSU") || kind.equals("APatch")) {
+                message = kind + " найден, но su не дал uid 0. Открой менеджер и разреши этот пакет. Сам он не спросит.";
+            } else if (kind.equals("Magisk")) {
+                message = "Magisk найден, но root не дан. Разреши запрос Magisk и нажми ещё раз.";
+            } else if (out.length() == 0) {
+                message = "su не ответил. Root-менеджер не найден или запретил вызов.";
+            } else {
+                message = "Root не опознан. Ответ su есть, uid 0 нет.";
+            }
+            final String shownKind = kind;
+            final boolean tell = shownKind.contains("KernelSU") || "APatch".equals(shownKind)
+                    || (!rooted && ("не опознан".equals(shownKind) || out.length() == 0));
+            runOnUiThread(() -> {
+                addRoot(message, rooted ? GREEN : AMBER);
+                show();
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                if (tell) {
+                    notifyRoot(message);
+                }
+            });
+        }).start();
+    }
+
+    /** Уведомление, потому что KernelSU и APatch сами диалог не показывают. */
+    private void notifyRoot(String message) {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm == null) {
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel channel = new NotificationChannel(
+                        "root", "Root", NotificationManager.IMPORTANCE_DEFAULT);
+                channel.setDescription("Запрос root у Magisk, KernelSU и APatch");
+                nm.createNotificationChannel(channel);
+            }
+            Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(this, "root")
+                    : new Notification.Builder(this);
+            builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle("Тестовое приложение: root")
+                    .setContentText(message)
+                    .setStyle(new Notification.BigTextStyle().bigText(message))
+                    .setAutoCancel(true);
+            nm.notify(7, builder.build());
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void openScreens() {
-        String[] labels = {
+        final String[] labels = {
                 "Администратор устройства",
                 "Специальные возможности",
                 "Служба этого приложения",
@@ -665,15 +785,61 @@ public final class ProbeActivity extends Activity {
                 "Поверх других окон",
                 "Все файлы",
                 "Энергосбережение",
-                "Точные будильники",
+                "Будильники и напоминания",
                 "Не беспокоить",
                 "Изменение настроек",
-                "Данные об использовании"
+                "Данные об использовании",
+                "Запуск NFC-меткой",
+                "Премиум-SMS",
+                "Управление Wi-Fi"
         };
-        new AlertDialog.Builder(this)
-                .setTitle("Экраны прав")
-                .setItems(labels, (dialog, which) -> openScreen(which))
-                .show();
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(0xFF121212);
+        box.setPadding(dp(12), dp(12), dp(12), dp(8));
+        TextView title = line("Экраны прав", 18, true, 0xFFFFFFFF);
+        title.setPadding(dp(8), dp(4), dp(8), dp(8));
+        box.addView(title);
+        TextView note = line("Список тёмный специально: системный диалог на Oxygen открывался белым. Пункт открывает страницу и остаётся на ней.", 13, false, 0xFFB5B5B5);
+        note.setPadding(dp(8), 0, dp(8), dp(8));
+        box.addView(note);
+        for (int i = 0; i < labels.length; i++) {
+            final int which = i;
+            TextView row = line(labels[i], 16, false, 0xFFFFFFFF);
+            row.setPadding(dp(8), dp(12), dp(8), dp(12));
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                openScreen(which);
+            });
+            box.addView(row);
+        }
+        scroll.addView(box);
+        scroll.setBackgroundColor(0xFF121212);
+        dialog.setContentView(scroll);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(0xFF121212));
+        }
+        dialog.show();
+    }
+
+    private Intent adminList() {
+        Intent intent = new Intent();
+        intent.setClassName("com.android.settings", "com.android.settings.Settings$DeviceAdminSettingsActivity");
+        return intent;
+    }
+
+    private void openFirst(Intent... intents) {
+        for (int i = 0; i < intents.length; i++) {
+            try {
+                startActivity(intents[i]);
+                return;
+            } catch (Throwable ignored) {
+            }
+        }
+        Toast.makeText(this, "Этот экран прошивка не открыла", Toast.LENGTH_SHORT).show();
     }
 
     private void openScreen(int which) {
@@ -682,11 +848,26 @@ public final class ProbeActivity extends Activity {
             Uri pkg = Uri.parse("package:" + getPackageName());
             switch (which) {
                 case 0:
-                    intent = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
-                    intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, new ComponentName(this, AdminRecv.class));
-                    intent.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                            "Тестовое приложение. Нужно только чтобы пункт администратора можно было включить руками.");
-                    break;
+                    DevicePolicyManager policy = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
+                    ComponentName mine = new ComponentName(this, AdminRecv.class);
+                    boolean already = policy != null && policy.isAdminActive(mine);
+                    if (already) {
+                        openFirst(
+                                new Intent("android.settings.DEVICE_ADMIN_SETTINGS"),
+                                adminList(),
+                                new Intent().setClassName("com.android.settings",
+                                        "com.oplus.settings.feature.security.OplusDeviceAdminSettings"),
+                                new Intent(Settings.ACTION_SECURITY_SETTINGS));
+                    } else {
+                        openFirst(
+                                new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                                        .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, mine)
+                                        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                                "Тестовое приложение. Нужно только чтобы пункт администратора можно было включить руками."),
+                                new Intent("android.settings.DEVICE_ADMIN_SETTINGS"),
+                                adminList());
+                    }
+                    return;
                 case 1:
                     intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
                     break;
@@ -705,17 +886,49 @@ public final class ProbeActivity extends Activity {
                     intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg);
                     break;
                 case 6:
-                    intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg);
-                    break;
+                    openFirst(
+                            new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                    .setPackage("com.android.settings"),
+                            new Intent().setClassName("com.android.settings",
+                                    "com.android.settings.Settings$HighPowerApplicationsActivity"),
+                            new Intent().setClassName("com.oplus.battery",
+                                    "com.oplus.powermanager.fuelgaue.PowerConsumptionActivity"),
+                            new Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL")
+                                    .putExtra("android.provider.extra.APP_PACKAGE", getPackageName())
+                                    .setPackage("com.android.settings"),
+                            new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg));
+                    return;
                 case 7:
-                    intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg);
-                    break;
+                    openFirst(
+                            new Intent().setClassName("com.android.settings",
+                                    "com.android.settings.Settings$AlarmsAndRemindersActivity"),
+                            new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg),
+                            new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg));
+                    return;
                 case 8:
                     intent = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
                     break;
                 case 9:
                     intent = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, pkg);
                     break;
+                case 10:
+                    intent = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+                    break;
+                case 11:
+                    intent = new Intent(Settings.ACTION_NFC_SETTINGS);
+                    break;
+                case 12:
+                    openFirst(
+                            new Intent().setClassName("com.android.settings",
+                                    "com.android.settings.Settings$PremiumSmsAccessActivity"),
+                            new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg));
+                    return;
+                case 13:
+                    openFirst(
+                            new Intent().setClassName("com.android.settings",
+                                    "com.android.settings.Settings$ChangeWifiStateActivity"),
+                            new Intent(Settings.ACTION_WIFI_SETTINGS));
+                    return;
                 default:
                     intent = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
                     break;
