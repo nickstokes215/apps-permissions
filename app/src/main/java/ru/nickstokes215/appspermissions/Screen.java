@@ -73,15 +73,12 @@ public final class Screen {
                     top = activity.getResources().getDimensionPixelSize(id);
                 }
             }
-            int side = dp(activity, 8);
-            Posture posture = posture(activity);
-            if (posture == Posture.FLEX) {
-                // Полусложенный экран тоже на всю ширину: узкая колонка выглядела как окно в окне.
-                side = dp(activity, 10);
-            } else if (posture == Posture.INNER) {
-                side = dp(activity, 12);
+            // Только системные панели и вырез. Лишний боковой зазор не добавляем:
+            // он выглядел как рамка и прокрутку под статус-баром не лечил.
+            view.setPadding(left, top, right, bottom);
+            if (view instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) view).setClipToPadding(true);
             }
-            view.setPadding(left + side, top + dp(activity, 8), right + side, bottom + dp(activity, 8));
             if (Build.VERSION.SDK_INT >= 30) {
                 return WindowInsets.CONSUMED;
             }

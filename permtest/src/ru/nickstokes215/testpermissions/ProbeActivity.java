@@ -54,6 +54,7 @@ public final class ProbeActivity extends Activity {
     private static final int GRAY = 0xFF8A8A8A;
 
     private LinearLayout list;
+    private LinearLayout accessBox;
     private boolean asking;
     private boolean vpnQueued;
     private final ArrayList<String> rootLines = new ArrayList<String>();
@@ -65,27 +66,9 @@ public final class ProbeActivity extends Activity {
         super.onCreate(savedInstanceState);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), statusBar() + dp(8), dp(16), dp(8));
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
-            int top = 0;
-            int bottom = 0;
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-                top = bars.top;
-                bottom = bars.bottom;
-            } else {
-                top = insets.getSystemWindowInsetTop();
-                bottom = insets.getSystemWindowInsetBottom();
-            }
-            if (top < statusBar()) {
-                top = statusBar();
-            }
-            v.setPadding(dp(16), top + dp(8), dp(16), Math.max(dp(8), bottom));
-            return insets;
-        });
-        root.requestApplyInsets();
+        root.setPadding(0, 0, 0, dp(24));
         root.addView(line("Тестовое приложение", 22, true, 0xFFFFFFFF));
-        TextView lead = line("Пакет ru.nickstokes215.testpermissions, версия 1.6. Это не рабочая программа, а стенд для модуля «Выдача привилегий» (ru.nickstokes215.appspermissions). Стенд объявляет почти все права, которые бывают у обычного пакета, и показывает, что система реально записала. Модуль «Настройки 1+» (ru.nickstokes215.settings1plus) права больше не выдаёт: с 5.00 этим занимается только «Выдача привилегий». Область того модуля — пакет android. Область «Настроек 1+» — Настройки, SystemUI, капсула, лаунчер.", 14, false, 0xFFB5B5B5);
+        TextView lead = line("Пакет ru.nickstokes215.testpermissions, версия 1.7. Это не рабочая программа, а стенд для модуля «Выдача привилегий» (ru.nickstokes215.appspermissions). Стенд объявляет почти все права, которые бывают у обычного пакета, и показывает, что система реально записала. Модуль «Настройки 1+» (ru.nickstokes215.settings1plus) права больше не выдаёт: с 5.00 этим занимается только «Выдача привилегий». Область того модуля — пакет android. Область «Настроек 1+» — Настройки, SystemUI, капсула, лаунчер.", 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
         TextView legend = line("Зелёное «выдано» — система приняла. Красное — отказ в том, что приложение само просит и экран умеет прочитать. Серое «подпись» — право объявлено, модуль пробует pm grant, но Android обычному пакету его не сохраняет. Это не дыра в списке. Жёлтое — режим есть, но этот экран его не читает. Жёлтое и серое отказом не являются.", 13, false, 0xFFB5B5B5);
@@ -229,6 +212,7 @@ public final class ProbeActivity extends Activity {
                 list.addView(row);
             }
         }
+        fillAccess();
         list.addView(head("Проверки, которые экран умеет читать"));
         addReadable();
         ArrayList<TextView> runtime = new ArrayList<TextView>();
@@ -244,7 +228,16 @@ public final class ProbeActivity extends Activity {
             for (int i = 0; i < info.requestedPermissions.length; i++) {
                 String perm = info.requestedPermissions[i];
                 Row row = classify(pm, perm);
-                TextView view = line(row.prefix + "  " + shortName(perm), 13, false, row.color);
+                String label = shortName(perm);
+                int color = row.color;
+                String prefix = row.prefix;
+                if ("android.permission.ADD_VOICEMAIL".equals(perm) && row.color != GREEN) {
+                    // Не красный отказ приложения. Право оператора, прошивка обычному пакету его не пишет.
+                    color = 0xFF5DADE2;
+                    prefix = "оператор";
+                    label = "ADD_VOICEMAIL — не выдано: это право оператора, не ошибка приложения";
+                }
+                TextView view = line(prefix + "  " + label, 13, false, color);
                 view.setPadding(0, dp(3), 0, dp(3));
                 if (row.bucket == 0) {
                     runtime.add(view);
@@ -276,6 +269,25 @@ public final class ProbeActivity extends Activity {
                 list.addView(signature.get(i));
             }
         }
+    }
+
+    private void fillAccess() {
+        if (accessBox == null) {
+            return;
+        }
+        accessBox.removeAllViews();
+        AlarmManager alarms = (AlarmManager) getSystemService(ALARM_SERVICE);
+        boolean alarm = alarms != null && Build.VERSION.SDK_INT >= 31 && alarms.canScheduleExactAlarms();
+        accessBox.addView(specialLine("Будильники и напоминания", alarm));
+        accessBox.addView(specialLine("Управление Wi-Fi", opAllowed("android:change_wifi_state")));
+        accessBox.addView(specialLine("Премиум-SMS", opAllowed("android:sms_financial_transactions")));
+        accessBox.addView(specialLine("Запуск NFC-меткой", nfcReady()));
+    }
+
+    private TextView specialLine(String name, boolean on) {
+        TextView row = line((on ? "выдано  " : "нет  ") + name, 16, true, on ? GREEN : RED);
+        row.setPadding(0, dp(4), 0, dp(4));
+        return row;
     }
 
     private void addReadable() {

@@ -388,7 +388,6 @@ public final class GrantActivity extends Activity {
             row.addView(left, leftLp);
             row.addView(right, rightLp);
             setContentView(row);
-            padStatus(row);
             Screen.apply(this, row);
         } else {
             LinearLayout root = new LinearLayout(this);
@@ -398,40 +397,17 @@ public final class GrantActivity extends Activity {
             root.addView(diagBox);
             ScrollView scroller = new ScrollView(this);
             scroller.setFillViewport(true);
-            scroller.setClipToPadding(false);
+            // true: содержимое не заезжает в отступ статус-бара при прокрутке.
+            scroller.setClipToPadding(true);
             scroller.addView(root);
             page = scroller;
             setContentView(scroller);
-            padStatus(scroller);
             Screen.apply(this, scroller);
             scroller.post(() -> scroller.post(this::fitList));
         }
         loadApps();
         show();
         loadStatus();
-    }
-
-    private void padStatus(View root) {
-        int top = statusBar() + dp(10);
-        root.setPadding(root.getPaddingLeft(), top, root.getPaddingRight(), dp(8));
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
-            int insetTop = 0;
-            int insetBottom = 0;
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
-                insetTop = bars.top;
-                insetBottom = bars.bottom;
-            } else {
-                insetTop = insets.getSystemWindowInsetTop();
-                insetBottom = insets.getSystemWindowInsetBottom();
-            }
-            if (insetTop < statusBar()) {
-                insetTop = statusBar();
-            }
-            v.setPadding(v.getPaddingLeft(), insetTop + dp(10), v.getPaddingRight(), Math.max(dp(8), insetBottom));
-            return insets;
-        });
-        root.requestApplyInsets();
     }
 
     private int statusBar() {
