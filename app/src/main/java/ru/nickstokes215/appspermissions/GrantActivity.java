@@ -157,6 +157,7 @@ public final class GrantActivity extends Activity {
     private ScrollView page;
     private View diagAnchor;
     private TextView statusView;
+    private TextView pickedView;
     /** Дописывать терминал в файл. Очистка окна этот буфер не трогает. */
     private final StringBuilder fileBuf = new StringBuilder();
     private final Object fileLock = new Object();
@@ -189,7 +190,9 @@ public final class GrantActivity extends Activity {
         statusView.setPadding(0, 0, 0, dp(6));
         controls.addView(statusView);
 
-        controls.addView(text(getString(R.string.title), 22, true, Look.text));
+        TextView heading = text(getString(R.string.title), 22, true, Look.text);
+        heading.setGravity(android.view.Gravity.CENTER);
+        controls.addView(heading);
         TextView lead = text(getString(R.string.lead), 13, false, Look.body);
         lead.setPadding(0, dp(6), 0, dp(4));
         controls.addView(lead);
@@ -218,15 +221,49 @@ public final class GrantActivity extends Activity {
         TextView rightsHint = text(getString(R.string.rights_hint), 12, false, Look.muted);
         rightsHint.setPadding(0, 0, 0, dp(4));
         controls.addView(rightsHint);
-        controls.addView(opt(getString(R.string.opt_runtime), getString(R.string.hint_runtime), "opt_runtime"));
-        controls.addView(opt(getString(R.string.opt_special), getString(R.string.hint_special), "opt_special"));
-        controls.addView(opt(getString(R.string.opt_battery), getString(R.string.hint_battery), BATTERY));
-        controls.addView(opt(getString(R.string.opt_idle), getString(R.string.hint_idle), "opt_idle"));
-        controls.addView(opt(getString(R.string.opt_popup), getString(R.string.hint_popup), "opt_popup"));
-        controls.addView(opt(getString(R.string.opt_listener), getString(R.string.hint_listener), "opt_listener"));
-        controls.addView(opt(getString(R.string.opt_access), getString(R.string.hint_access), "opt_access"));
-        controls.addView(opt(getString(R.string.opt_vpn), getString(R.string.hint_vpn), "opt_vpn"));
-        controls.addView(opt(getString(R.string.opt_admin), getString(R.string.hint_admin), "opt_admin"));
+        String grantMode = TargetStore.get(this, "grant_mode", "full");
+        if (grantMode == null || grantMode.length() == 0) {
+            grantMode = "full";
+        }
+        final String modeNow = grantMode;
+        LinearLayout modeRow = new LinearLayout(this);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button modeFull = "pick".equals(modeNow) ? quiet(getString(R.string.mode_full)) : button(getString(R.string.mode_full));
+        Button modePick = "pick".equals(modeNow) ? button(getString(R.string.mode_pick)) : quiet(getString(R.string.mode_pick));
+        modeFull.setOnClickListener(v -> {
+            if (!"full".equals(TargetStore.get(this, "grant_mode", "full"))) {
+                TargetStore.put(this, "grant_mode", "full");
+                recreate();
+            }
+        });
+        modePick.setOnClickListener(v -> {
+            if (!"pick".equals(TargetStore.get(this, "grant_mode", "full"))) {
+                TargetStore.put(this, "grant_mode", "pick");
+                recreate();
+            }
+        });
+        LinearLayout.LayoutParams modeLeft = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams modeRight = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        modeRight.leftMargin = dp(8);
+        modeRow.addView(modeFull, modeLeft);
+        modeRow.addView(modePick, modeRight);
+        controls.addView(modeRow);
+        if (!"pick".equals(modeNow)) {
+            TextView fullHint = text(getString(R.string.mode_full_hint), 13, false, Look.muted);
+            fullHint.setPadding(0, dp(6), 0, dp(4));
+            controls.addView(fullHint);
+        } else {
+            TextView pickHint = text(getString(R.string.mode_pick_hint), 13, false, Look.muted);
+            pickHint.setPadding(0, dp(6), 0, dp(4));
+            controls.addView(pickHint);
+            Button which = quiet(getString(R.string.mode_pick_button));
+            which.setOnClickListener(v -> pickDialog());
+            LinearLayout.LayoutParams whichLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            whichLp.topMargin = dp(4);
+            whichLp.bottomMargin = dp(4);
+            controls.addView(which, whichLp);
+        }
 
         FrameLayout searchBox = new FrameLayout(this);
         GradientDrawable searchBg = new GradientDrawable();
@@ -358,12 +395,24 @@ public final class GrantActivity extends Activity {
                 pkg.setEllipsize(TextUtils.TruncateAt.END);
                 textCol.addView(name);
                 textCol.addView(pkg);
+                textCol.setOnClickListener(v -> {
+                    if (picked.contains(row.pkg)) {
+                        picked.remove(row.pkg);
+                    } else {
+                        picked.add(row.pkg);
+                    }
+                    save();
+                    notifyDataSetChanged();
+                });
                 line.addView(box);
                 line.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 return line;
             }
         };
         list.setAdapter(adapter);
+        pickedView = text(getString(R.string.picked_count, picked.size()), 14, false, Look.muted);
+        pickedView.setPadding(0, dp(8), 0, dp(2));
+        controls.addView(pickedView);
         int listH = wide
                 ? Math.max(dp(420), (int) (getResources().getDisplayMetrics().heightPixels * 0.62f))
                 : Math.max(dp(220), (int) (getResources().getDisplayMetrics().heightPixels * 0.34f));
@@ -494,6 +543,8 @@ public final class GrantActivity extends Activity {
         probeRow.addView(before, probeHalf);
         probeRow.addView(afterBtn, probeGap);
         box.addView(probeRow);
+        box.addView(caption(getString(R.string.cap_battery_snapshot)));
+        box.addView(caption(getString(R.string.cap_battery_diff)));
         Button popBefore = quiet(getString(R.string.windows_snapshot));
         popBefore.setOnClickListener(v -> probe(3));
         Button popAfter = quiet(getString(R.string.windows_diff));
@@ -508,13 +559,32 @@ public final class GrantActivity extends Activity {
         popRow.addView(popBefore, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         popRow.addView(popAfter, popGap);
         box.addView(popRow, popRowLp);
+        box.addView(caption(getString(R.string.cap_windows_snapshot)));
+        box.addView(caption(getString(R.string.cap_windows_diff)));
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         textLp.topMargin = dp(8);
-        textLp.bottomMargin = dp(8);
+        textLp.bottomMargin = dp(4);
         box.addView(textBtn, textLp);
+        box.addView(caption(getString(R.string.cap_files)));
 
         addLook(box);
+
+        View testerEdge = new View(this);
+        testerEdge.setBackgroundColor(Look.line);
+        LinearLayout.LayoutParams testerEdgeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        testerEdgeLp.topMargin = dp(12);
+        testerEdgeLp.bottomMargin = dp(8);
+        box.addView(testerEdge, testerEdgeLp);
+        TextView testerTitle = text(getString(R.string.tester_title), 16, true, Look.text);
+        testerTitle.setPadding(0, dp(4), 0, dp(2));
+        box.addView(testerTitle);
+        TextView testerNote = text(getString(R.string.tester_blurb), 13, false, Look.muted);
+        testerNote.setPadding(0, dp(4), 0, dp(4));
+        box.addView(testerNote);
+        box.addView(linkLine(getString(R.string.tester_link),
+                "https://github.com/nickstokes215/apps-permissions/releases/download/testpermissions-1.11/TestPermissions_1.11.apk"));
 
         View divider = new View(this);
         divider.setBackgroundColor(Look.line);
@@ -527,16 +597,17 @@ public final class GrantActivity extends Activity {
         about.setPadding(0, dp(4), 0, dp(2));
         box.addView(about);
         box.addView(githubLine());
-        TextView testerNote = text(getString(R.string.tester_blurb), 12, false, Look.muted);
-        testerNote.setPadding(0, dp(8), 0, dp(4));
-        box.addView(testerNote);
-        box.addView(linkLine(getString(R.string.tester_link),
-                "https://github.com/nickstokes215/apps-permissions/releases/download/testpermissions-2.0/TestPermissions_2.0.apk"));
         TextView author = text(getString(R.string.author), 12, false, Look.muted);
         author.setGravity(android.view.Gravity.CENTER);
         author.setPadding(0, dp(2), 0, dp(16));
         box.addView(author);
         return box;
+    }
+
+    private TextView caption(String value) {
+        TextView note = text(value, 12, false, Look.muted);
+        note.setPadding(0, dp(2), 0, dp(6));
+        return note;
     }
 
     /** Список и лог крутятся сами. У края жест отдаётся странице, чтобы домотать до диагностики. */
@@ -1121,7 +1192,7 @@ public final class GrantActivity extends Activity {
             if (on("opt_runtime") && info.requestedPermissions != null) {
                 for (int i = 0; i < info.requestedPermissions.length; i++) {
                     String perm = info.requestedPermissions[i];
-                    if (!safePerm(perm)) {
+                    if (!safePerm(perm) || !grantThis(perm)) {
                         continue;
                     }
                     out.append("out=$(pm grant --user 0 ").append(pkg).append(' ').append(perm)
@@ -1351,6 +1422,9 @@ public final class GrantActivity extends Activity {
             out.append(pkg);
         }
         TargetStore.put(this, KEY, out.toString());
+        if (pickedView != null) {
+            pickedView.setText(getString(R.string.picked_count, picked.size()));
+        }
     }
 
     private static boolean safe(String pkg) {
@@ -1446,7 +1520,7 @@ public final class GrantActivity extends Activity {
         view.setText(label);
         view.setChecked(on);
         view.setTextColor(Look.text);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         view.setPadding(0, dp(6), 0, dp(6));
         return view;
     }
@@ -1456,7 +1530,7 @@ public final class GrantActivity extends Activity {
         view.setAllCaps(false);
         view.setText(label);
         view.setTextColor(Look.onAccent);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Look.accent);
         bg.setCornerRadius(dp(24));
@@ -1470,7 +1544,7 @@ public final class GrantActivity extends Activity {
         view.setAllCaps(false);
         view.setText(label);
         view.setTextColor(0xFFD6E4FF);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         view.setMinHeight(dp(40));
         view.setMinimumHeight(dp(40));
         GradientDrawable bg = new GradientDrawable();
@@ -1483,7 +1557,7 @@ public final class GrantActivity extends Activity {
     private TextView text(String value, int sp, boolean bold, int color) {
         TextView view = new TextView(this);
         view.setText(value);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp + 2);
         view.setTextColor(color);
         view.setTypeface(bold ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
         return view;
@@ -1540,7 +1614,7 @@ public final class GrantActivity extends Activity {
         for (int i = 0; i < values.length; i++) {
             final String value = values[i];
             Button choice = value.equals(current) ? button(getString(labels[i])) : quiet(getString(labels[i]));
-            choice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            choice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
             choice.setOnClickListener(v -> {
                 if (value.equals(TargetStore.get(this, key, ""))) {
                     return;
@@ -1557,13 +1631,79 @@ public final class GrantActivity extends Activity {
         return row;
     }
 
-    /** Пустая запись в настройках значит «включено», как и отсутствие ключа. */
+    /** Пустая запись в настройках значит «включено», как и отсутствие ключа. Полный доступ не трогает только файл лога. */
     private boolean on(String key) {
+        if (fullMode() && !"opt_logfile".equals(key)
+                && (key.startsWith("opt_") || BATTERY.equals(key))) {
+            return true;
+        }
         return !"0".equals(TargetStore.get(this, key, "1"));
     }
 
-    /** Окна из фона и VPN — отдельные тумблеры. Остальные режимы appops идут пачкой «Специальный доступ». */
+    private boolean fullMode() {
+        return !"pick".equals(TargetStore.get(this, "grant_mode", "full"));
+    }
+
+    /** В выборочном режиме короткое имя можно снять. По умолчанию каждое имя включено. */
+    private boolean grantThis(String perm) {
+        if (fullMode() || perm == null) {
+            return true;
+        }
+        int dot = perm.lastIndexOf('.');
+        String shortName = dot < 0 ? perm : perm.substring(dot + 1);
+        return !"0".equals(TargetStore.get(this, "pick_" + shortName, "1"));
+    }
+
+    private void pickDialog() {
+        ArrayList<String> keys = new ArrayList<String>();
+        ArrayList<String> labels = new ArrayList<String>();
+        addPick(keys, labels, "opt_runtime", getString(R.string.opt_runtime));
+        addPick(keys, labels, "opt_special", getString(R.string.opt_special));
+        addPick(keys, labels, BATTERY, getString(R.string.opt_battery));
+        addPick(keys, labels, "opt_idle", getString(R.string.opt_idle));
+        addPick(keys, labels, "opt_popup", getString(R.string.opt_popup));
+        addPick(keys, labels, "opt_listener", getString(R.string.opt_listener));
+        addPick(keys, labels, "opt_access", getString(R.string.opt_access));
+        addPick(keys, labels, "opt_vpn", getString(R.string.opt_vpn));
+        addPick(keys, labels, "opt_admin", getString(R.string.opt_admin));
+        for (int i = 0; i < OPS.length; i++) {
+            addPick(keys, labels, "pick_" + OPS[i][0], OPS[i][0]);
+        }
+        String[] extraNames = {
+                "READ_SMS", "SEND_SMS", "RECEIVE_SMS", "RECEIVE_MMS", "RECEIVE_WAP_PUSH",
+                "READ_CALL_LOG", "WRITE_CALL_LOG", "CALL_PHONE", "READ_PHONE_STATE",
+                "READ_PHONE_NUMBERS", "ADD_VOICEMAIL"
+        };
+        for (int i = 0; i < extraNames.length; i++) {
+            addPick(keys, labels, "pick_" + extraNames[i], extraNames[i]);
+        }
+        CharSequence[] shown = labels.toArray(new CharSequence[0]);
+        boolean[] checked = new boolean[keys.size()];
+        for (int i = 0; i < keys.size(); i++) {
+            checked[i] = !"0".equals(TargetStore.get(this, keys.get(i), "1"));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.mode_pick_button))
+                .setMultiChoiceItems(shown, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
+                .setNegativeButton(getString(R.string.summary_close), null)
+                .setPositiveButton("Запомнить", (dialog, which) -> {
+                    for (int i = 0; i < keys.size(); i++) {
+                        TargetStore.put(this, keys.get(i), checked[i] ? "1" : "0");
+                    }
+                })
+                .show();
+    }
+
+    private void addPick(ArrayList<String> keys, ArrayList<String> labels, String key, String label) {
+        keys.add(key);
+        labels.add(label);
+    }
+
+    /** Окна из фона и VPN — отдельные тумблеры. В выборочном режиме ещё и свой пункт списка. */
     private boolean wantOp(String name) {
+        if (!fullMode() && "0".equals(TargetStore.get(this, "pick_" + name, "1"))) {
+            return false;
+        }
         if ("BACKGROUND_START_ACTIVITY".equals(name)) {
             return on("opt_popup");
         }
@@ -1609,11 +1749,11 @@ public final class GrantActivity extends Activity {
 
             @Override
             public void updateDrawState(TextPaint paint) {
-                paint.setColor(Look.accent);
+                paint.setColor(Look.text);
                 paint.setUnderlineText(true);
             }
         }, 0, word.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        TextView view = text("", 13, false, Look.accent);
+        TextView view = text("", 13, false, Look.text);
         view.setText(span);
         view.setMovementMethod(LinkMovementMethod.getInstance());
         view.setHighlightColor(Color.TRANSPARENT);

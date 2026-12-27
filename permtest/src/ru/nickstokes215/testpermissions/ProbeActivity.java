@@ -27,6 +27,7 @@ import android.os.Process;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.EditText;
@@ -47,7 +48,7 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 2.0. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
+ * Версия 1.11. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
  * Уже включённый VPN этот экран сам не гасит.
  * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
@@ -78,11 +79,13 @@ public final class ProbeActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(0, 0, 0, dp(24));
-        root.addView(line("Тестовое приложение", 22, true, 0xFFFFFFFF));
+        TextView title = line("Тестовое приложение", 22, true, 0xFFFFFFFF);
+        title.setGravity(android.view.Gravity.CENTER);
+        root.addView(title);
         boolean detailed = detailed();
         TextView lead = line(detailed
-                ? "Пакет ru.nickstokes215.testpermissions, версия 2.0. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и тосты, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. VPN, уведомления, тосты и скорость идут отдельными кнопками. Уже включённый VPN здесь не отключается: пустой VpnService не стартует."
-                : "Пакет ru.nickstokes215.testpermissions, версия 2.0. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав и не трогает текущий VPN.",
+                ? "Пакет ru.nickstokes215.testpermissions, версия 1.11. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
+                : "Пакет ru.nickstokes215.testpermissions, версия 1.11. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
                 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
@@ -95,35 +98,39 @@ public final class ProbeActivity extends Activity {
             askNext();
         });
         buttons.addView(ask, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        if (detailed) {
-            Button vpn = button("Запросить VPN");
-            vpn.setOnClickListener(v -> askVpn());
-            LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            gap.leftMargin = dp(8);
-            buttons.addView(vpn, gap);
-        }
         root.addView(buttons);
         LinearLayout extra = new LinearLayout(this);
         extra.setOrientation(LinearLayout.HORIZONTAL);
         extra.setPadding(0, dp(8), 0, 0);
-        Button rootBtn = button("Проверить через root");
-        rootBtn.setOnClickListener(v -> askRoot());
-        Button screens = button("Экраны прав");
-        screens.setOnClickListener(v -> openScreens());
-        extra.addView(rootBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams extraGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        extraGap.leftMargin = dp(8);
-        extra.addView(screens, extraGap);
-        root.addView(extra);
         Button rootAsk = button("Запросить root");
         rootAsk.setOnClickListener(v -> askRootKind());
-        LinearLayout.LayoutParams rootAskLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rootAskLp.topMargin = dp(8);
-        root.addView(rootAsk, rootAskLp);
+        Button rootBtn = button("Проверить через root");
+        rootBtn.setOnClickListener(v -> askRoot());
+        extra.addView(rootAsk, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams extraGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        extraGap.leftMargin = dp(8);
+        extra.addView(rootBtn, extraGap);
+        root.addView(extra);
+        LinearLayout extra2 = new LinearLayout(this);
+        extra2.setOrientation(LinearLayout.HORIZONTAL);
+        extra2.setPadding(0, dp(8), 0, 0);
+        Button snap = button("Снимок устройства");
+        snap.setOnClickListener(v -> askSnapshot());
+        Button screens = button("Экраны прав");
+        screens.setOnClickListener(v -> openScreens());
+        extra2.addView(snap, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams extra2Gap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        extra2Gap.leftMargin = dp(8);
+        extra2.addView(screens, extra2Gap);
+        root.addView(extra2);
         addNotes(root, detailed);
         addToasts(root, detailed);
         addSpeed(root, detailed);
+        addCalls(root, detailed);
+        addLinks(root);
+        View split = new View(this);
+        split.setTag("fold-split");
+        root.addView(split);
         if (detailed) {
             addCatalog(root);
         }
@@ -161,7 +168,91 @@ public final class ProbeActivity extends Activity {
             return insets;
         });
         scroll.requestApplyInsets();
-        setContentView(scroll);
+        if (wideInner()) {
+            setContentView(splitFold(root));
+        } else {
+            setContentView(scroll);
+        }
+        showOpened(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        showOpened(intent);
+    }
+
+    /** Внутренний экран складного. Внешний узкий, flex низкий — одна колонка. */
+    private boolean wideInner() {
+        android.content.res.Configuration configuration = getResources().getConfiguration();
+        return configuration.screenWidthDp >= 600 && configuration.screenHeightDp >= 520;
+    }
+
+    private View splitFold(LinearLayout root) {
+        ViewParent parent = root.getParent();
+        if (parent instanceof ViewGroup) {
+            ((ViewGroup) parent).removeView(root);
+        }
+        int at = root.getChildCount();
+        for (int i = 0; i < root.getChildCount(); i++) {
+            if ("fold-split".equals(String.valueOf(root.getChildAt(i).getTag()))) {
+                at = i;
+                break;
+            }
+        }
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setPadding(0, 0, 0, dp(24));
+        if (at < root.getChildCount() && "fold-split".equals(String.valueOf(root.getChildAt(at).getTag()))) {
+            root.removeViewAt(at);
+        }
+        while (root.getChildCount() > at) {
+            View child = root.getChildAt(at);
+            root.removeViewAt(at);
+            right.addView(child);
+        }
+        ScrollView leftScroll = new ScrollView(this);
+        leftScroll.setFillViewport(true);
+        leftScroll.addView(root);
+        ScrollView rightScroll = new ScrollView(this);
+        rightScroll.setFillViewport(true);
+        rightScroll.addView(right);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setBackgroundColor(0xFF000000);
+        row.addView(leftScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        rightLp.leftMargin = dp(12);
+        row.addView(rightScroll, rightLp);
+        applyBars(row);
+        return row;
+    }
+
+    private void applyBars(View target) {
+        target.setPadding(dp(16), statusBar() + dp(8), dp(16), dp(16));
+        target.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = 0;
+            int bottom = 0;
+            int left = 0;
+            int right = 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                top = bars.top;
+                bottom = bars.bottom;
+                left = bars.left;
+                right = bars.right;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            if (top < statusBar()) {
+                top = statusBar();
+            }
+            v.setPadding(left + dp(16), top + dp(8), right + dp(16), Math.max(dp(16), bottom));
+            return insets;
+        });
+        target.requestApplyInsets();
     }
 
     @Override
@@ -209,7 +300,7 @@ public final class ProbeActivity extends Activity {
         }
         if (need.isEmpty()) {
             asking = false;
-            Toast.makeText(this, "Диалоги опасных прав кончились. VPN этот проход не открывает.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Диалоги опасных прав кончились.", Toast.LENGTH_LONG).show();
             show();
             return;
         }
@@ -918,9 +1009,9 @@ public final class ProbeActivity extends Activity {
     }
 
     private void addToasts(LinearLayout root, boolean detailed) {
-        root.addView(head("Тосты"));
+        root.addView(head("Toast-уведомления"));
         if (detailed) {
-            root.addView(line("Короткий и длинный — обычный системный тост. На Android 11 и новее приложение не может само выбрать угол: система ставит тост внизу. «Сверху», «по центру» и «снизу» рисуют своё окно и работают только если уже выдан показ поверх других окон. Иначе будет обычный тост. Текущий VPN это не трогает.", 13, false, 0xFFB5B5B5));
+            root.addView(line("Короткий и длинный — обычный системный тост. На Android 11 и новее приложение не может само выбрать угол: система ставит тост внизу. «Сверху», «по центру» и «снизу» рисуют своё окно и работают только если уже выдан показ поверх других окон. Иначе будет обычный тост.", 13, false, 0xFFB5B5B5));
         }
         toastBody = field("Проверка тоста", "Текст тоста");
         root.addView(toastBody);
@@ -985,7 +1076,7 @@ public final class ProbeActivity extends Activity {
     private void addSpeed(LinearLayout root, boolean detailed) {
         root.addView(head("Скорость сети"));
         if (detailed) {
-            root.addView(line("Сначала короткий запрос к ya.ru, это задержка. Потом загрузка одного файла, около 6 МБ, не дольше 20 секунд. Если адрес не открылся, берётся запасной. Это не рейтинг оператора: один поток, без нескольких серверов. Уже включённый VPN не отключается, замер идёт через ту сеть, которая сейчас работает.", 13, false, 0xFFB5B5B5));
+            root.addView(line("Сначала короткий запрос к ya.ru, это задержка. Потом загрузка одного файла, около 6 МБ, не дольше 20 секунд. Если адрес не открылся, берётся запасной. Это не рейтинг оператора: один поток, без нескольких серверов. Замер идёт через ту сеть, которая сейчас работает.", 13, false, 0xFFB5B5B5));
         }
         speedView = line("Ещё не мерили.", 14, false, 0xFFB5B5B5);
         root.addView(speedView);
@@ -1022,7 +1113,7 @@ public final class ProbeActivity extends Activity {
                     conn = (java.net.HttpURLConnection) new java.net.URL(urls[i]).openConnection();
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(20000);
-                    conn.setRequestProperty("User-Agent", "TestPermissions/2.0");
+                    conn.setRequestProperty("User-Agent", "TestPermissions/1.11");
                     java.io.InputStream in = conn.getInputStream();
                     byte[] buf = new byte[16384];
                     long bytes = 0;
@@ -1062,7 +1153,7 @@ public final class ProbeActivity extends Activity {
 
     private void addCatalog(LinearLayout root) {
         root.addView(head("Запросы по одному"));
-        root.addView(line("Каждая кнопка открывает только свой системный запрос. «Запросить все» их не нажимает. VPN здесь отдельный: согласие на новый туннель спрашивается только этой кнопкой и само соединение не стартует.", 13, false, 0xFFB5B5B5));
+        root.addView(line("Каждая кнопка открывает только свой системный запрос. «Запросить все» их не нажимает.", 13, false, 0xFFB5B5B5));
         catalog(root, "Поверх других окон",
                 "Страница разрешения рисовать поверх чужих окон. Пока оно выключено, свои тосты сверху и по центру не встанут.",
                 this::askOverlay);
@@ -1529,6 +1620,251 @@ public final class ProbeActivity extends Activity {
         } catch (Throwable ignored) {
         }
         return false;
+    }
+
+    private void askSnapshot() {
+        Toast.makeText(this, "Снимок устройства через root. Сеть и VPN не трогаю.", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String out = runSu(snapshotScript());
+            runOnUiThread(() -> {
+                rootLines.clear();
+                rootColors.clear();
+                if (out == null || out.length() == 0) {
+                    addRoot("Root не ответил. Разреши пакет и нажми ещё раз.", RED);
+                } else {
+                    String[] lines = out.split("\n");
+                    int shown = 0;
+                    for (int i = 0; i < lines.length && shown < 90; i++) {
+                        String row = lines[i].trim();
+                        if (row.length() == 0) {
+                            continue;
+                        }
+                        int color = row.contains("uid=0") ? GREEN : 0xFFD0D0D0;
+                        addRoot(row, color);
+                        shown++;
+                    }
+                    if (lines.length > 90) {
+                        addRoot("Дальше обрезано, чтобы экран не захлебнулся.", GRAY);
+                    }
+                }
+                show();
+            });
+        }).start();
+    }
+
+    private String snapshotScript() {
+        return "set +e\n"
+                + "echo \"id $(id)\"\n"
+                + "echo \"uname $(uname -a)\"\n"
+                + "echo \"selinux $(getenforce 2>/dev/null)\"\n"
+                + "echo \"verified $(getprop ro.boot.verifiedbootstate)\"\n"
+                + "echo \"flash $(getprop ro.boot.flash.locked)\"\n"
+                + "echo \"vbmeta $(getprop ro.boot.vbmeta.device_state)\"\n"
+                + "echo \"patch $(getprop ro.build.version.security_patch)\"\n"
+                + "echo \"magisk $(magisk -v 2>/dev/null)\"\n"
+                + "echo \"ksu $(ksud -V 2>/dev/null)\"\n"
+                + "echo \"modules $(ls /data/adb/modules 2>/dev/null | tr '\\n' ' ')\"\n"
+                + "if [ -d /data/adb/modules/zygisksu ] || [ -d /data/adb/modules/zygisk_lsposed ] || getprop persist.sys.zygisk 2>/dev/null | grep -q 1; then echo zygisk да; else echo zygisk нет; fi\n"
+                + "echo \"native_bridge $(getprop ro.dalvik.vm.native.bridge)\"\n"
+                + "wm size; wm density\n"
+                + "dumpsys display | grep -m1 -i refresh\n"
+                + "dumpsys battery | head -n 12\n"
+                + "dumpsys deviceidle | head -n 8\n"
+                + "ip -o link 2>/dev/null | head -n 12\n"
+                + "echo \"sms $(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr '\\n' ' ')\"\n"
+                + "echo \"dialer $(cmd role get-role-holders android.app.role.DIALER 2>/dev/null | tr '\\n' ' ')\"\n"
+                + "dumpsys deviceidle whitelist 2>/dev/null | head -n 8\n"
+                + "dumpsys nfc 2>/dev/null | head -n 6\n"
+                + "uptime\n"
+                + "head -n 6 /proc/meminfo\n"
+                + "dumpsys thermalservice 2>/dev/null | head -n 8\n"
+                + "echo SNAP_END\n";
+    }
+
+    private void addCalls(LinearLayout root, boolean detailed) {
+        root.addView(head("Пропущенный и SMS"));
+        if (detailed) {
+            root.addView(line("Абонент «Тестовый звонок», короткий номер 0000. Своего экрана ответа у пакета нет. Сначала запись без root. Если журнал закрыт, та же строка идёт через su. Уведомление пропущенного ставится в любом случае. Пока идёт задержка, приложение не закрывай: таймер живёт здесь. Имитация звонка — картинка и мелодия, настоящий вызов не создаётся и текущий разговор не сбрасывается.", 13, false, 0xFFB5B5B5));
+        }
+        root.addView(requestButton("Пропущенный сразу", v -> writeMissed(0)));
+        root.addView(requestButton("Пропущенный через 15 с", v -> writeMissed(15)));
+        root.addView(requestButton("SMS сразу", v -> writeSms(0)));
+        root.addView(requestButton("SMS через 15 с", v -> writeSms(15)));
+        root.addView(requestButton("Имитация звонка", v -> fakeRing()));
+    }
+
+    private void writeMissed(int delaySec) {
+        if (delaySec > 0) {
+            Toast.makeText(this, "Пропущенный через " + delaySec + " с. Не закрывай приложение.", Toast.LENGTH_LONG).show();
+            handler.postDelayed(() -> writeMissed(0), delaySec * 1000L);
+            return;
+        }
+        postMissedNote();
+        boolean ok = false;
+        try {
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put("number", "0000");
+            values.put("type", 3);
+            values.put("date", System.currentTimeMillis());
+            values.put("new", 1);
+            values.put("name", "Тестовый звонок");
+            values.put("duration", 0);
+            ok = getContentResolver().insert(android.provider.CallLog.Calls.CONTENT_URI, values) != null;
+        } catch (Throwable ignored) {
+            ok = false;
+        }
+        if (ok) {
+            Toast.makeText(this, "Пропущенный записан", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final long when = System.currentTimeMillis();
+        new Thread(() -> {
+            String script = "content insert --uri content://call_log/calls --bind number:s:0000 --bind type:i:3 --bind date:l:"
+                    + when + " --bind new:i:1 --bind name:s:Тестовыйзвонок --bind duration:i:0\n";
+            String out = runSu(script);
+            boolean failed = out == null || out.toLowerCase(java.util.Locale.ROOT).contains("exception")
+                    || out.toLowerCase(java.util.Locale.ROOT).contains("error");
+            runOnUiThread(() -> Toast.makeText(this,
+                    failed ? "Журнал звонков не принял запись. Уведомление всё равно поставлено."
+                            : "Пропущенный записан через root",
+                    Toast.LENGTH_LONG).show());
+        }).start();
+    }
+
+    private void writeSms(int delaySec) {
+        if (delaySec > 0) {
+            Toast.makeText(this, "SMS через " + delaySec + " с. Не закрывай приложение.", Toast.LENGTH_LONG).show();
+            handler.postDelayed(() -> writeSms(0), delaySec * 1000L);
+            return;
+        }
+        boolean ok = false;
+        try {
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put("address", "0000");
+            values.put("body", "Тестовое сообщение. Ответить нельзя.");
+            values.put("read", 0);
+            values.put("date", System.currentTimeMillis());
+            values.put("type", 1);
+            ok = getContentResolver().insert(Uri.parse("content://sms/inbox"), values) != null;
+        } catch (Throwable ignored) {
+            ok = false;
+        }
+        if (ok) {
+            Toast.makeText(this, "SMS записано", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final long when = System.currentTimeMillis();
+        new Thread(() -> {
+            String script = "content insert --uri content://sms/inbox --bind address:s:0000 --bind body:s:Тестовое_сообщение --bind read:i:0 --bind date:l:"
+                    + when + " --bind type:i:1\n";
+            String out = runSu(script);
+            boolean failed = out == null || out.toLowerCase(java.util.Locale.ROOT).contains("exception");
+            runOnUiThread(() -> Toast.makeText(this,
+                    failed ? "Журнал SMS не принял запись" : "SMS записано через root",
+                    Toast.LENGTH_LONG).show());
+        }).start();
+    }
+
+    private void postMissedNote() {
+        try {
+            if (Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 41);
+            }
+            NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (manager == null) {
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel channel = new NotificationChannel("tp_missed", "Пропущенные", NotificationManager.IMPORTANCE_HIGH);
+                manager.createNotificationChannel(channel);
+            }
+            Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(this, "tp_missed")
+                    : new Notification.Builder(this);
+            builder.setSmallIcon(android.R.drawable.sym_call_missed)
+                    .setContentTitle("Тестовый звонок")
+                    .setContentText("Пропущенный вызов")
+                    .setCategory(Notification.CATEGORY_MISSED_CALL)
+                    .setAutoCancel(true);
+            manager.notify(88001, builder.build());
+        } catch (Throwable t) {
+            Toast.makeText(this, "Уведомление пропущенного не встало", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private android.media.Ringtone fakeTone;
+
+    private void fakeRing() {
+        Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER);
+        box.setBackgroundColor(0xFF000000);
+        box.setPadding(dp(24), dp(24), dp(24), dp(24));
+        TextView who = line("Тестовый звонок", 28, true, 0xFFFFFFFF);
+        who.setGravity(android.view.Gravity.CENTER);
+        box.addView(who);
+        TextView num = line("0000", 18, false, 0xFFB5B5B5);
+        num.setGravity(android.view.Gravity.CENTER);
+        box.addView(num);
+        Button stop = button("Сбросить");
+        stop.setOnClickListener(v -> dialog.dismiss());
+        box.addView(stop);
+        dialog.setContentView(box);
+        dialog.setOnDismissListener(d -> stopRing());
+        try {
+            fakeTone = android.media.RingtoneManager.getRingtone(this,
+                    android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE));
+            if (fakeTone != null) {
+                fakeTone.play();
+            }
+        } catch (Throwable ignored) {
+        }
+        dialog.show();
+    }
+
+    private void stopRing() {
+        try {
+            if (fakeTone != null && fakeTone.isPlaying()) {
+                fakeTone.stop();
+            }
+        } catch (Throwable ignored) {
+        }
+        fakeTone = null;
+    }
+
+    private void addLinks(LinearLayout root) {
+        root.addView(head("Поддерживаемые ссылки"));
+        root.addView(line("Схема testpermissions://repo всегда открывается здесь. Ссылка https://github.com/nickstokes215/apps-permissions откроется здесь, только если в системе это приложение выбрано обработчиком. Проверки сайта нет, поэтому браузер может остаться первым.", 13, false, 0xFFB5B5B5));
+        root.addView(requestButton("Открыть ссылку репозитория", v ->
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/nickstokes215/apps-permissions")))));
+        root.addView(requestButton("Открыть свою схему", v ->
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("testpermissions://repo")))));
+        root.addView(requestButton("Экран открывать по умолчанию", v -> openLinkSettings()));
+    }
+
+    private void openLinkSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS);
+            intent.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (Throwable first) {
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Throwable second) {
+                Toast.makeText(this, "Экран ссылок не открылся", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private void showOpened(Intent intent) {
+        if (intent == null || intent.getData() == null || !Intent.ACTION_VIEW.equals(intent.getAction())) {
+            return;
+        }
+        Toast.makeText(this, "Открыто этой программой: " + intent.getData(), Toast.LENGTH_LONG).show();
     }
 
     private int dp(int value) {

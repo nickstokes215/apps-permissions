@@ -1,6 +1,7 @@
 package ru.nickstokes215.appspermissions;
 
 import android.app.Activity;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.view.View;
 import android.view.WindowInsets;
@@ -74,8 +75,10 @@ public final class Screen {
                 }
             }
             // Системные панели не дают тексту заехать под статус-бар.
-            // Сбоку отдельно 20 dp: жест сам боковой зазор не даёт, без него текст липнет к краю.
-            int side = Math.round(20 * activity.getResources().getDisplayMetrics().density);
+            // Сбоку 5 dp и тем же цветом, что фон выбранной темы.
+            int side = Math.round(5 * activity.getResources().getDisplayMetrics().density);
+            view.setBackgroundColor(Look.bg);
+            activity.getWindow().setBackgroundDrawable(new ColorDrawable(Look.bg));
             view.setPadding(left + side, top, right + side, bottom);
             if (view instanceof android.view.ViewGroup) {
                 ((android.view.ViewGroup) view).setClipToPadding(true);
