@@ -26,7 +26,9 @@
     <string name="select_apps">Select apps</string>
 
     <string name="show_system">Show system apps</string>
+    <string name="hint_system">System packages are blue and marked “system”. They are granted the same way. With the switch off they stay hidden, except ones already ticked.</string>
     <string name="remember_picked">Remember selected</string>
+    <string name="hint_remember">Keeps the ticks. After a restart they are still there. Untick a package and it leaves the memory too.</string>
     <string name="rights_block">Permissions</string>
     <string name="rights_hint">Each switch is one step of the grant. Turn it off to skip that kind. Everything is on by default. A skipped step does not remove anything already granted.</string>
     <string name="lead">Pick apps and tap Grant selected. A list appears first, so you can cancel. The switches choose which kinds of access to write. Grey buttons at the bottom only read files and snapshots. The test app shows what the system actually stored: green granted, red denied, grey a signature permission a normal package cannot keep. The test app does not grant anything itself.</string>
@@ -58,8 +60,13 @@
     <string name="opt_access">Accessibility service</string>
     <string name="opt_vpn">VPN mode</string>
     <string name="opt_admin">Device admin</string>
+    <string name="opt_links">Open supported links</string>
+    <string name="hint_links">Open by default, then Open supported links. When on, the module selects every link this package can handle and sets them to always. Other apps are not touched. Off leaves links as they are.</string>
     <string name="opt_logfile">Save log to file</string>
     <string name="status_wait">Root: checking…    ·    Xposed: checking…</string>
+    <string name="status_title">Status</string>
+    <string name="terminal_title">Terminal</string>
+    <string name="props_button">Build and refresh</string>
     <string name="toast_started">Started</string>
     <string name="summary_title">Grant summary</string>
     <string name="summary_more">Details</string>

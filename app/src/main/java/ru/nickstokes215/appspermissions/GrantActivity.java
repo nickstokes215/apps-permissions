@@ -186,9 +186,20 @@ public final class GrantActivity extends Activity {
         controls.setOrientation(LinearLayout.VERTICAL);
         controls.setPadding(0, 0, 0, 0);
 
-        statusView = text(getString(R.string.status_wait), 13, true, Look.body);
-        statusView.setPadding(0, 0, 0, dp(6));
+        TextView statusHead = text(getString(R.string.status_title), 18, true, Look.text);
+        statusHead.setGravity(android.view.Gravity.CENTER);
+        controls.addView(statusHead);
+        statusView = text(getString(R.string.status_wait), 16, true, Look.body);
+        statusView.setGravity(android.view.Gravity.CENTER);
+        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        statusView.setPadding(0, dp(4), 0, dp(8));
         controls.addView(statusView);
+        View statusLine = new View(this);
+        statusLine.setBackgroundColor(Look.line);
+        LinearLayout.LayoutParams statusLineLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        statusLineLp.bottomMargin = dp(8);
+        controls.addView(statusLine, statusLineLp);
 
         TextView heading = text(getString(R.string.title), 22, true, Look.text);
         heading.setGravity(android.view.Gravity.CENTER);
@@ -203,9 +214,11 @@ public final class GrantActivity extends Activity {
             show();
         });
         controls.addView(system);
+        controls.addView(text(getString(R.string.hint_system), 13, false, Look.muted));
         Switch remember = toggle(getString(R.string.remember_picked), on("grant_remember"));
         remember.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, "grant_remember", checked ? "1" : "0"));
         controls.addView(remember);
+        controls.addView(text(getString(R.string.hint_remember), 13, false, Look.muted));
 
         View rightsDiv = new View(this);
         rightsDiv.setBackgroundColor(Look.line);
@@ -234,13 +247,13 @@ public final class GrantActivity extends Activity {
         modeFull.setOnClickListener(v -> {
             if (!"full".equals(TargetStore.get(this, "grant_mode", "full"))) {
                 TargetStore.put(this, "grant_mode", "full");
-                recreate();
+                reopen();
             }
         });
         modePick.setOnClickListener(v -> {
             if (!"pick".equals(TargetStore.get(this, "grant_mode", "full"))) {
                 TargetStore.put(this, "grant_mode", "pick");
-                recreate();
+                reopen();
             }
         });
         LinearLayout.LayoutParams modeLeft = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -265,6 +278,7 @@ public final class GrantActivity extends Activity {
             whichLp.bottomMargin = dp(4);
             controls.addView(which, whichLp);
         }
+        controls.addView(opt(getString(R.string.opt_links), getString(R.string.hint_links), "opt_links"));
 
         FrameLayout searchBox = new FrameLayout(this);
         GradientDrawable searchBg = new GradientDrawable();
@@ -385,13 +399,18 @@ public final class GrantActivity extends Activity {
                 box.setPadding(0, 0, dp(4), 0);
                 LinearLayout textCol = new LinearLayout(GrantActivity.this);
                 textCol.setOrientation(LinearLayout.VERTICAL);
-                TextView name = text(row.label, 16, true, Look.text);
+                int nameColor = row.system ? Color.parseColor("#7EB6FF") : Look.text;
+                TextView name = text(row.label, 16, true, nameColor);
                 name.setSingleLine(true);
                 name.setEllipsize(TextUtils.TruncateAt.END);
-                TextView pkg = text(row.pkg, 12, false, Look.muted);
-                if (previously.contains(row.pkg)) {
-                    pkg.setText(row.pkg + "  • ранее");
+                String pkgLine = row.pkg;
+                if (row.system) {
+                    pkgLine = pkgLine + "  • система";
                 }
+                if (previously.contains(row.pkg)) {
+                    pkgLine = pkgLine + "  • ранее";
+                }
+                TextView pkg = text(pkgLine, 12, false, row.system ? Color.parseColor("#8EA0C0") : Look.muted);
                 pkg.setSingleLine(true);
                 pkg.setEllipsize(TextUtils.TruncateAt.END);
                 textCol.addView(name);
@@ -440,6 +459,7 @@ public final class GrantActivity extends Activity {
             row.addView(right, rightLp);
             setContentView(row);
             Screen.apply(this, row);
+            restoreScroll(right);
         } else {
             LinearLayout root = new LinearLayout(this);
             root.setOrientation(LinearLayout.VERTICAL);
@@ -454,6 +474,7 @@ public final class GrantActivity extends Activity {
             page = scroller;
             setContentView(scroller);
             Screen.apply(this, scroller);
+            restoreScroll(scroller);
             scroller.post(() -> scroller.post(this::fitList));
         }
         loadApps();
@@ -491,8 +512,12 @@ public final class GrantActivity extends Activity {
         TextView fileHint = text(getString(R.string.log_saved_hint), 12, false, Look.muted);
         fileHint.setPadding(0, 0, 0, dp(6));
         box.addView(fileHint);
+        TextView termTitle = text(getString(R.string.terminal_title), 16, true, Look.text);
+        termTitle.setTextColor(Color.parseColor("#E7F2FF"));
+        termTitle.setPadding(0, dp(8), 0, dp(4));
+        box.addView(termTitle);
         term = new TextView(this);
-        term.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        term.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         term.setTypeface(Typeface.MONOSPACE);
         term.setTextColor(Color.parseColor("#D7E6D4"));
         term.setText("Ждёт команду.\n");
@@ -504,8 +529,7 @@ public final class GrantActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(200));
         box.addView(termScroll, termLp);
         rollOwn(termScroll);
-        Button copy = quiet(getString(R.string.copy_log));
-        copy.setOnClickListener(v -> {
+        actionCard(box, getString(R.string.copy_log), getString(R.string.cap_copy), () -> {
             String body = termLog.length() == 0 ? term.getText().toString() : termLog.toString();
             ClipboardManager clips = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (clips != null) {
@@ -513,72 +537,18 @@ public final class GrantActivity extends Activity {
                 Toast.makeText(this, "Лог скопирован", Toast.LENGTH_SHORT).show();
             }
         });
-        Button wipe = quiet(getString(R.string.clear_log));
-        wipe.setOnClickListener(v -> {
+        actionCard(box, getString(R.string.clear_log), getString(R.string.cap_clear), () -> {
             termLog.setLength(0);
             if (term != null) {
                 term.setText("Ждёт команду.\n");
             }
         });
-        LinearLayout logRow = new LinearLayout(this);
-        logRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams logHalf = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams logGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        logGap.leftMargin = dp(8);
-        logRow.addView(copy, logHalf);
-        logRow.addView(wipe, logGap);
-        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        copyLp.topMargin = dp(8);
-        copyLp.bottomMargin = dp(8);
-        box.addView(logRow, copyLp);
-        box.addView(caption(getString(R.string.cap_copy)));
-        box.addView(caption(getString(R.string.cap_clear)));
-        Button before = quiet(getString(R.string.battery_snapshot));
-        before.setOnClickListener(v -> probe(0));
-        Button afterBtn = quiet(getString(R.string.what_changed));
-        afterBtn.setOnClickListener(v -> probe(1));
-        Button textBtn = quiet(getString(R.string.files_text));
-        textBtn.setOnClickListener(v -> probe(2));
-        LinearLayout probeRow = new LinearLayout(this);
-        probeRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams probeHalf = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams probeGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        probeGap.leftMargin = dp(8);
-        probeRow.addView(before, probeHalf);
-        probeRow.addView(afterBtn, probeGap);
-        box.addView(probeRow);
-        box.addView(caption(getString(R.string.cap_battery_snapshot)));
-        box.addView(caption(getString(R.string.cap_battery_diff)));
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        textLp.topMargin = dp(8);
-        textLp.bottomMargin = dp(4);
-        box.addView(textBtn, textLp);
-        box.addView(caption(getString(R.string.cap_files)));
-        Button popBefore = quiet(getString(R.string.windows_snapshot));
-        popBefore.setOnClickListener(v -> probe(3));
-        Button popAfter = quiet(getString(R.string.windows_diff));
-        popAfter.setOnClickListener(v -> probe(4));
-        LinearLayout popRow = new LinearLayout(this);
-        popRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams popGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        popGap.leftMargin = dp(8);
-        LinearLayout.LayoutParams popRowLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        popRowLp.topMargin = dp(8);
-        popRow.addView(popBefore, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        popRow.addView(popAfter, popGap);
-        box.addView(popRow, popRowLp);
-        box.addView(caption(getString(R.string.cap_windows_snapshot)));
-        box.addView(caption(getString(R.string.cap_windows_diff)));
-        Button props = quiet(english() ? "Build and refresh" : "Свойства сборки");
-        props.setOnClickListener(v -> probe(5));
-        LinearLayout.LayoutParams propsLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        propsLp.topMargin = dp(8);
-        box.addView(props, propsLp);
-        box.addView(caption(getString(R.string.cap_props)));
+        actionCard(box, getString(R.string.battery_snapshot), getString(R.string.cap_battery_snapshot), () -> probe(0));
+        actionCard(box, getString(R.string.what_changed), getString(R.string.cap_battery_diff), () -> probe(1));
+        actionCard(box, getString(R.string.files_text), getString(R.string.cap_files), () -> probe(2));
+        actionCard(box, getString(R.string.windows_snapshot), getString(R.string.cap_windows_snapshot), () -> probe(3));
+        actionCard(box, getString(R.string.windows_diff), getString(R.string.cap_windows_diff), () -> probe(4));
+        actionCard(box, getString(R.string.props_button), getString(R.string.cap_props), () -> probe(5));
 
         addLook(box);
 
@@ -617,6 +587,25 @@ public final class GrantActivity extends Activity {
         return box;
     }
 
+    private void actionCard(LinearLayout box, String title, String about, Runnable run) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(10), dp(8), dp(10), dp(6));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Look.card);
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(dp(1), Look.line);
+        card.setBackground(bg);
+        Button button = quiet(title);
+        button.setOnClickListener(v -> run.run());
+        card.addView(button);
+        card.addView(caption(about));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        box.addView(card, lp);
+    }
+
     private TextView caption(String value) {
         TextView note = text(value, 12, false, Look.muted);
         note.setPadding(0, dp(2), 0, dp(6));
@@ -632,8 +621,17 @@ public final class GrantActivity extends Activity {
             public boolean onTouch(View v, MotionEvent event) {
                 if (event.getAction() == MotionEvent.ACTION_DOWN) {
                     downY = event.getY();
-                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                    boolean right = v instanceof ListView && event.getX() > v.getWidth() * 0.42f;
+                    v.getParent().requestDisallowInterceptTouchEvent(!right);
                 } else if (event.getAction() == MotionEvent.ACTION_MOVE) {
+                    boolean right = v instanceof ListView && event.getX() > v.getWidth() * 0.42f;
+                    if (right && page instanceof ScrollView) {
+                        float dy = downY - event.getY();
+                        downY = event.getY();
+                        ((ScrollView) page).scrollBy(0, Math.round(dy));
+                        v.getParent().requestDisallowInterceptTouchEvent(false);
+                        return true;
+                    }
                     float dy = event.getY() - downY;
                     boolean atTop = false;
                     boolean atBottom = false;
@@ -1075,6 +1073,7 @@ public final class GrantActivity extends Activity {
                 .append(" доступность:").append(on("opt_access") ? "да" : "нет")
                 .append(" vpn:").append(on("opt_vpn") ? "да" : "нет")
                 .append(" админ:").append(on("opt_admin") ? "да" : "нет")
+                .append(" ссылки:").append(on("opt_links") ? "да" : "нет")
                 .append("\"\n");
         out.append("hitone() {\n");
         out.append("  got=$(cmd appops get --user 0 \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
@@ -1331,6 +1330,13 @@ public final class GrantActivity extends Activity {
                     out.append("runtry dpm set-active-admin --user 0 ").append(component).append("\n");
                 }
             }
+            if (on("opt_links")) {
+                out.append("echo \"+ ссылки ").append(pkg).append("\"\n");
+                out.append("runtry pm set-app-links --user 0 ").append(pkg).append(" always\n");
+                out.append("runtry pm set-app-links-allowed --user 0 --package ").append(pkg).append(" true\n");
+                out.append("runtry pm set-app-links-user-selection --user 0 --package ").append(pkg).append(" true all\n");
+                out.append("pm get-app-links --user 0 ").append(pkg).append(" 2>&1 | head -n 20\n");
+            }
             if (on("opt_listener")) {
                 out.append("echo \"+ спецдоступ ").append(pkg).append("\"\n");
                 out.append("runtry cmd notification allow_dnd ").append(pkg).append("\n");
@@ -1574,7 +1580,7 @@ public final class GrantActivity extends Activity {
     private TextView text(String value, int sp, boolean bold, int color) {
         TextView view = new TextView(this);
         view.setText(value);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp + 2);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp >= 20 ? sp + 2 : 16);
         view.setTextColor(color);
         view.setTypeface(bold ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
         return view;
@@ -1626,6 +1632,24 @@ public final class GrantActivity extends Activity {
         }, mode, "theme_mode"));
     }
 
+    private static int keptScroll;
+
+    /** Смена темы и режима пересоздаёт экран. Позиция прокрутки остаётся. */
+    private void reopen() {
+        if (page != null) {
+            keptScroll = page.getScrollY();
+        }
+        recreate();
+    }
+
+    private void restoreScroll(ScrollView scroller) {
+        int y = keptScroll;
+        if (y <= 0 || scroller == null) {
+            return;
+        }
+        scroller.post(() -> scroller.scrollTo(0, y));
+    }
+
     private LinearLayout choiceRow(String[] values, int[] labels, String current, String key) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1638,7 +1662,7 @@ public final class GrantActivity extends Activity {
                     return;
                 }
                 TargetStore.put(this, key, value);
-                recreate();
+                reopen();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (i > 0) {
@@ -1727,7 +1751,8 @@ public final class GrantActivity extends Activity {
                 {"opt_listener", getString(R.string.opt_listener)},
                 {"opt_access", getString(R.string.opt_access)},
                 {"opt_vpn", getString(R.string.opt_vpn)},
-                {"opt_admin", getString(R.string.opt_admin)}
+                {"opt_admin", getString(R.string.opt_admin)},
+                {"opt_links", getString(R.string.opt_links)}
         };
         android.app.Dialog dialog = new android.app.Dialog(this);
         ScrollView scroll = new ScrollView(this);
@@ -2366,6 +2391,7 @@ public final class GrantActivity extends Activity {
         if (on("opt_access")) msg.append("• сервис специальных возможностей\n");
         if (on("opt_vpn")) msg.append("• режим VPN\n");
         if (on("opt_admin")) msg.append("• администратор устройства\n");
+        if (on("opt_links")) msg.append("• поддерживаемые ссылки: все, режим всегда\n");
         msg.append("\nЧто получилось:\n");
         if (on("opt_runtime")) {
             msg.append("• Обычные разрешения: без ошибки прошло ").append(pmOk).append(".\n");
