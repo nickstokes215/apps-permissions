@@ -67,18 +67,21 @@
     <string name="summary_close">Close</string>
     <string name="link_prefix">Link:</string>
     <string name="tester_blurb">The test app only checks what this module actually wrote. It does not grant anything itself.</string>
-    <string name="tester_link">Download test app 1.11</string>
+    <string name="tester_link">Test app repository</string>
     <string name="tester_title">Check this module</string>
     <string name="picked_count">Selected: %1$d</string>
     <string name="mode_full">Full access</string>
     <string name="mode_pick">Choose</string>
     <string name="mode_full_hint">One pass writes every permission the package declared. This is the default.</string>
-    <string name="mode_pick_hint">Open the list and clear anything you do not want written this pass.</string>
+    <string name="mode_pick_hint">Open the group window, the same list as system app permissions, and clear anything you do not want written this pass. A permission the package never asked for is skipped. That is not a failure.</string>
     <string name="mode_pick_button">Which permissions to grant</string>
     <string name="cap_battery_snapshot">Remembers the battery XML and changes nothing. Tap it before you flip the system switch by hand.</string>
     <string name="cap_battery_diff">Compares the new XML with the remembered one.</string>
     <string name="cap_files">Prints the battery files in full.</string>
     <string name="cap_windows_snapshot">Remembers the background-window mode before you flip it by hand.</string>
     <string name="cap_windows_diff">Shows what changed in that mode after the manual switch.</string>
+    <string name="cap_copy">Puts the whole black window into the clipboard. The file on disk stays.</string>
+    <string name="cap_clear">Clears only this window. The log file, if enabled, stays.</string>
+    <string name="cap_props">Read only: model, build, fingerprint and peak refresh rate. Changes nothing.</string>
     <string name="log_saved_hint">The log is appended to /sdcard/Backup/AppsPermissions.log. Clearing the window does not delete the file.</string>
 </resources>

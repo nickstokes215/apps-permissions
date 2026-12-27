@@ -67,18 +67,21 @@
     <string name="summary_close">Закрыть</string>
     <string name="link_prefix">Ссылка:</string>
     <string name="tester_blurb">На тестовом приложении можно проверить, что этот модуль реально записал. Само оно права не раздаёт.</string>
-    <string name="tester_link">Скачать тестовое приложение 1.11</string>
+    <string name="tester_link">Репозиторий тестового приложения</string>
     <string name="tester_title">Проверка модуля</string>
     <string name="picked_count">Отмечено: %1$d</string>
     <string name="mode_full">Полный доступ</string>
     <string name="mode_pick">Выборочно</string>
     <string name="mode_full_hint">Один проход ставит все права, которые пакет объявил. Это режим по умолчанию.</string>
-    <string name="mode_pick_hint">Открой список и сними то, что выдавать не нужно. Неотмеченное в этот проход не пишется.</string>
+    <string name="mode_pick_hint">Открой окно групп, как в системных «Разрешениях приложений», и сними то, что выдавать не нужно. Неотмеченное в этот проход не пишется. Если пакет право не запрашивал, команда его не ставит: это не ошибка.</string>
     <string name="mode_pick_button">Какие права выдавать</string>
     <string name="cap_battery_snapshot">Запоминает XML энергосбережения, ничего не меняя. Нажми до того, как руками переключишь системный тумблер.</string>
     <string name="cap_battery_diff">Сравнивает новый XML с запомненным. Так видно, какая запись двигает страницу батареи.</string>
     <string name="cap_files">Печатает файлы батареи целиком, если нужно прочитать их, а не только разницу.</string>
     <string name="cap_windows_snapshot">Запоминает режим всплывающих окон из фона до ручного переключения.</string>
     <string name="cap_windows_diff">Показывает, что изменилось в этом режиме после ручного тумблера.</string>
+    <string name="cap_copy">Кладёт весь текст чёрного окна в буфер обмена. Файл на диске не трогает.</string>
+    <string name="cap_clear">Стирает только это окно. Файл лога, если он включён, остаётся на месте.</string>
+    <string name="cap_props">Только чтение: модель, сборка, отпечаток и пиковая частота экрана. Ничего не меняет.</string>
     <string name="log_saved_hint">Лог дописывается в /sdcard/Backup/AppsPermissions.log. Очистка окна файл не стирает.</string>
 </resources>
