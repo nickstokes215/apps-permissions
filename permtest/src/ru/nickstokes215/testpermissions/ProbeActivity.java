@@ -50,7 +50,7 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.18. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
+ * Версия 1.19. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
  * Уже включённый VPN этот экран сам не гасит.
  * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
@@ -89,8 +89,8 @@ public final class ProbeActivity extends Activity {
         root.addView(title);
         boolean detailed = detailed();
         TextView lead = line(detailed
-                ? "Пакет ru.nickstokes215.testpermissions, версия 1.18. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
-                : "Пакет ru.nickstokes215.testpermissions, версия 1.18. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
+                ? "Пакет ru.nickstokes215.testpermissions, версия 1.19. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
+                : "Пакет ru.nickstokes215.testpermissions, версия 1.19. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
                 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
@@ -135,6 +135,7 @@ public final class ProbeActivity extends Activity {
         addCalls(root, detailed);
         addCast(root, detailed);
         addLsp(root, detailed);
+        addRootDiag(root, detailed);
         addRare(root, detailed);
         addLinks(root);
         View split = new View(this);
@@ -1222,7 +1223,7 @@ public final class ProbeActivity extends Activity {
                     conn = (java.net.HttpURLConnection) new java.net.URL(urls[i]).openConnection();
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(20000);
-                    conn.setRequestProperty("User-Agent", "TestPermissions/1.18");
+                    conn.setRequestProperty("User-Agent", "TestPermissions/1.19");
                     java.io.InputStream in = conn.getInputStream();
                     byte[] buf = new byte[16384];
                     long bytes = 0;
@@ -1814,6 +1815,82 @@ public final class ProbeActivity extends Activity {
         root.addView(lspLog);
         root.addView(requestButton("Проверить мост LSPosed", v -> pingLsp()));
         root.addView(requestButton("Перезапустить SystemUI (root)", v -> restartSystemUi()));
+    }
+
+    private Button rootButton;
+    private android.widget.ProgressBar rootProgress;
+    private TextView rootStatus;
+    private TextView rootDetail;
+    private String rootReport = "";
+    private boolean rootBusy;
+
+    private void addRootDiag(LinearLayout root, boolean detailed) {
+        root.addView(head("Диагностика root"));
+        if (detailed) {
+            root.addView(line("Сначала смотрит без su: файлы, пакеты менеджеров и свойства загрузки. Потом один раз запускает su и передаёт ему один скрипт. Отдельные команды по одной не шлёт. Если менеджер спросит разрешение, есть 12 секунд.", 14, false, 0xFFB5B5B5));
+        }
+        rootStatus = line("Проверка ещё не запускалась.", 18, true, 0xFFFFFFFF);
+        root.addView(rootStatus);
+        rootProgress = new android.widget.ProgressBar(this);
+        rootProgress.setIndeterminate(true);
+        rootProgress.setVisibility(android.view.View.GONE);
+        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        progressLp.topMargin = dp(8);
+        root.addView(rootProgress, progressLp);
+        rootButton = requestButton("Проверить root", v -> runRootDiag());
+        root.addView(rootButton);
+        rootDetail = line("Нажми «Проверить root».", 13, false, 0xFFB5B5B5);
+        rootDetail.setTypeface(android.graphics.Typeface.MONOSPACE);
+        rootDetail.setTextIsSelectable(true);
+        root.addView(rootDetail);
+        root.addView(requestButton("Скопировать отчёт", v -> copyRootReport()));
+    }
+
+    private void runRootDiag() {
+        if (rootBusy) {
+            return;
+        }
+        rootBusy = true;
+        rootButton.setEnabled(false);
+        rootButton.setText("Проверяю…");
+        rootProgress.setVisibility(android.view.View.VISIBLE);
+        rootStatus.setText("Идёт проверка. Если менеджер спросит разрешение, нажми «Разрешить». Жду до 12 с.");
+        rootStatus.setTextColor(AMBER);
+        new Thread(() -> {
+            RootDiag.Report report;
+            try {
+                report = RootDiag.check(this);
+            } catch (Throwable t) {
+                String text = t.getClass().getSimpleName() + (t.getMessage() == null ? "" : ": " + t.getMessage());
+                report = new RootDiag.Report("Root не получен • ошибка проверки", text, RED);
+            }
+            final RootDiag.Report ready = report;
+            runOnUiThread(() -> {
+                if (isFinishing()) {
+                    return;
+                }
+                rootBusy = false;
+                rootButton.setEnabled(true);
+                rootButton.setText("Проверить root");
+                rootProgress.setVisibility(android.view.View.GONE);
+                rootReport = ready.full();
+                rootStatus.setText(ready.headline);
+                rootStatus.setTextColor(ready.color);
+                rootDetail.setText(ready.body);
+            });
+        }).start();
+    }
+
+    private void copyRootReport() {
+        String text = rootReport.length() == 0 ? "Отчёт ещё не собран." : rootReport;
+        android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            rootDetail.setText(rootDetail.getText() + "\nБуфер обмена недоступен.");
+            return;
+        }
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("root", text));
+        rootDetail.setText(text.equals("Отчёт ещё не собран.") ? text : text + "\n\nСкопировано.");
     }
 
     private void pingLsp() {

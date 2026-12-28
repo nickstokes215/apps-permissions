@@ -10,8 +10,8 @@ android {
         applicationId "ru.nickstokes215.testpermissions"
         minSdk 28
         targetSdk 35
-        versionCode 28
-        versionName "1.18"
+        versionCode 29
+        versionName "1.19"
     }
 
     buildTypes {
