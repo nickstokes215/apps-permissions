@@ -273,6 +273,7 @@
             android:name=".ProbeActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:resizeableActivity="true"
             android:theme="@android:style/Theme.DeviceDefault"
             android:label="@string/app_name">
             <intent-filter>

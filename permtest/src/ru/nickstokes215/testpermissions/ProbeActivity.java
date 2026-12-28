@@ -50,8 +50,8 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.19. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
- * Уже включённый VPN этот экран сам не гасит.
+ * Версия 1.20. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
+ * Уже включённый VPN этот экран сам не гасит: VpnService.prepare на старте не вызывается.
  * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
 public final class ProbeActivity extends Activity {
@@ -89,8 +89,8 @@ public final class ProbeActivity extends Activity {
         root.addView(title);
         boolean detailed = detailed();
         TextView lead = line(detailed
-                ? "Пакет ru.nickstokes215.testpermissions, версия 1.19. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
-                : "Пакет ru.nickstokes215.testpermissions, версия 1.19. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
+                ? "Пакет ru.nickstokes215.testpermissions, версия 1.20. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками. Запуск не вызывает VpnService.prepare и не рвёт уже включённый VPN."
+                : "Пакет ru.nickstokes215.testpermissions, версия 1.20. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ. Серое — подпись. Жёлтое — экран не читает. Запуск VPN не трогает.",
                 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
@@ -129,58 +129,23 @@ public final class ProbeActivity extends Activity {
         extra2.addView(screens, extra2Gap);
         root.addView(extra2);
         root.addView(line("«Снимок устройства» — не фотография экрана и не скриншот. Кнопка читает через root и показывает окно: кто я, SELinux, Magisk, размер окна, батарея, простой, роли Телефона и SMS. Если окно пустое, root не ответил. Сеть и VPN не трогает.", 14, false, 0xFFB5B5B5));
-        addNotes(root, detailed);
-        addToasts(root, detailed);
-        addSpeed(root, detailed);
-        addCalls(root, detailed);
-        addCast(root, detailed);
-        addLsp(root, detailed);
-        addRootDiag(root, detailed);
-        addRare(root, detailed);
-        addLinks(root);
-        View split = new View(this);
-        split.setTag("fold-split");
-        root.addView(split);
-        if (detailed) {
-            addCatalog(root);
-        }
-        accessBox = new LinearLayout(this);
-        if (detailed) {
-            TextView guide = line("Как читать список ниже. Зелёное — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит. Серое «подпись» — право в манифесте есть, обычному пакету Android отвечает, что тип не меняется, и ничего не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. «Запросить root» вызывает su. Magisk показывает своё окно. KernelSU и APatch окно не поднимают: если uid не 0, придёт уведомление, право выдаётся в их менеджере на этот пакет. «Проверить через root» читает белый список батареи, корзину простоя, appops и XML Oxygen. «Экраны прав» открывает системную страницу и остаётся на ней.", 14, false, 0xFFB5B5B5);
-            guide.setPadding(0, dp(8), 0, dp(4));
-            root.addView(guide);
-        }
-        list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        root.addView(list);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setClipToPadding(true);
-        scroll.addView(root, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        scroll.setBackgroundColor(0xFF000000);
-        scroll.setPadding(dp(16), statusBar() + dp(8), dp(16), dp(16));
-        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
-            int top = 0;
-            int bottom = 0;
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-                top = bars.top;
-                bottom = bars.bottom;
-            } else {
-                top = insets.getSystemWindowInsetTop();
-                bottom = insets.getSystemWindowInsetBottom();
-            }
-            if (top < statusBar()) {
-                top = statusBar();
-            }
-            v.setPadding(dp(16), top + dp(8), dp(16), Math.max(dp(16), bottom));
-            return insets;
-        });
-        scroll.requestApplyInsets();
+        Button order = button("Порядок сегментов");
+        order.setOnClickListener(v -> openOrder());
+        root.addView(order);
+        LinearLayout segments = new LinearLayout(this);
+        segments.setOrientation(LinearLayout.VERTICAL);
+        placeSegments(segments, detailed);
         if (wideInner()) {
-            setContentView(splitFold(root));
+            setContentView(foldPage(root, segments));
         } else {
+            root.addView(segments);
+            ScrollView scroll = new ScrollView(this);
+            scroll.setFillViewport(true);
+            scroll.setClipToPadding(true);
+            scroll.addView(root, new ScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            scroll.setBackgroundColor(0xFF000000);
+            applyBars(scroll);
             setContentView(scroll);
         }
         showOpened(getIntent());
@@ -197,6 +162,232 @@ public final class ProbeActivity extends Activity {
     private boolean wideInner() {
         android.content.res.Configuration configuration = getResources().getConfiguration();
         return configuration.screenWidthDp >= 600 && configuration.screenHeightDp >= 520;
+    }
+
+    /** Шапка на всю ширину, сегменты двумя колонками внутри одной прокрутки. Вложенных списков нет: на складном так не застревает жест. */
+    private View foldPage(LinearLayout header, LinearLayout segments) {
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        int count = segments.getChildCount();
+        int mid = (count + 1) / 2;
+        for (int i = 0; i < count; i++) {
+            View child = segments.getChildAt(0);
+            segments.removeViewAt(0);
+            (i < mid ? left : right).addView(child);
+        }
+        LinearLayout columns = new LinearLayout(this);
+        columns.setOrientation(LinearLayout.HORIZONTAL);
+        columns.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rightLp.leftMargin = dp(16);
+        columns.addView(right, rightLp);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.addView(header, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        page.addView(columns, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(0xFF000000);
+        scroll.addView(page, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        applyBars(scroll);
+        return scroll;
+    }
+
+    private static final String[] SEGMENT_IDS = {
+            "root", "lsp", "calls", "speed", "cast", "notes", "toasts", "asks", "links", "detail"
+    };
+
+    private void placeSegments(LinearLayout host, boolean detailed) {
+        java.util.ArrayList<String> order = segmentOrder();
+        for (int i = 0; i < order.size(); i++) {
+            String id = order.get(i);
+            if ("root".equals(id)) {
+                addRootDiag(host, detailed);
+            } else if ("lsp".equals(id)) {
+                addLsp(host, detailed);
+            } else if ("calls".equals(id)) {
+                addCalls(host, detailed);
+            } else if ("speed".equals(id)) {
+                addSpeed(host, detailed);
+            } else if ("cast".equals(id)) {
+                addCast(host, detailed);
+            } else if ("notes".equals(id)) {
+                addNotes(host, detailed);
+            } else if ("toasts".equals(id)) {
+                addToasts(host, detailed);
+            } else if ("asks".equals(id)) {
+                addCatalog(host, detailed);
+            } else if ("links".equals(id)) {
+                addLinks(host, detailed);
+            } else if ("detail".equals(id)) {
+                addDetail(host, detailed);
+            }
+        }
+    }
+
+    private java.util.ArrayList<String> segmentOrder() {
+        java.util.ArrayList<String> order = new java.util.ArrayList<String>();
+        String raw = getSharedPreferences("probe", MODE_PRIVATE).getString("segment_order", "");
+        if (raw != null && raw.length() > 0) {
+            String[] parts = raw.split(",");
+            for (int i = 0; i < parts.length; i++) {
+                String id = parts[i].trim();
+                if (segmentKnown(id) && !order.contains(id)) {
+                    order.add(id);
+                }
+            }
+        }
+        for (int i = 0; i < SEGMENT_IDS.length; i++) {
+            if (!order.contains(SEGMENT_IDS[i])) {
+                order.add(SEGMENT_IDS[i]);
+            }
+        }
+        return order;
+    }
+
+    private boolean segmentKnown(String id) {
+        for (int i = 0; i < SEGMENT_IDS.length; i++) {
+            if (SEGMENT_IDS[i].equals(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String segmentName(String id) {
+        if ("root".equals(id)) return "Диагностика root";
+        if ("lsp".equals(id)) return "Проверка LSPosed";
+        if ("calls".equals(id)) return "Пропущенный вызов и SMS-сообщение";
+        if ("speed".equals(id)) return "Скорость сети";
+        if ("cast".equals(id)) return "Трансляция экрана";
+        if ("notes".equals(id)) return "Уведомления";
+        if ("toasts".equals(id)) return "Toast-уведомления";
+        if ("asks".equals(id)) return "Запросы по одному";
+        if ("links".equals(id)) return "Поддерживаемые ссылки";
+        if ("detail".equals(id)) return "Детальная проверка";
+        return id;
+    }
+
+    private void saveSegmentOrder(java.util.ArrayList<String> order) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < order.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append(order.get(i));
+        }
+        getSharedPreferences("probe", MODE_PRIVATE).edit().putString("segment_order", sb.toString()).apply();
+    }
+
+    private void openOrder() {
+        Dialog dialog = new Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(0xFF000000);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(24), dp(16), dp(24));
+        TextView title = line("Порядок сегментов", 22, true, 0xFFFFFFFF);
+        title.setGravity(android.view.Gravity.CENTER);
+        box.addView(title);
+        box.addView(line("«Выше» и «Ниже» меняют местами. После смены экран открывается заново, тексты и кнопки не теряются.", 14, false, 0xFFB5B5B5));
+        java.util.ArrayList<String> order = segmentOrder();
+        for (int i = 0; i < order.size(); i++) {
+            final int index = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(6), 0, 0);
+            TextView name = line(segmentName(order.get(i)), 16, false, 0xFFFFFFFF);
+            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            Button up = button("Выше");
+            up.setEnabled(i > 0);
+            up.setOnClickListener(v -> moveSegment(index, -1, dialog));
+            Button down = button("Ниже");
+            down.setEnabled(i < order.size() - 1);
+            down.setOnClickListener(v -> moveSegment(index, 1, dialog));
+            row.addView(up);
+            LinearLayout.LayoutParams downLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            downLp.leftMargin = dp(8);
+            row.addView(down, downLp);
+            box.addView(row);
+        }
+        Button reset = button("Вернуть порядок по умолчанию");
+        reset.setOnClickListener(v -> {
+            getSharedPreferences("probe", MODE_PRIVATE).edit().remove("segment_order").apply();
+            dialog.dismiss();
+            recreate();
+        });
+        box.addView(reset);
+        Button close = button("Закрыть");
+        close.setOnClickListener(v -> dialog.dismiss());
+        box.addView(close);
+        scroll.addView(box);
+        dialog.setContentView(scroll);
+        dialog.show();
+    }
+
+    private void moveSegment(int index, int dir, Dialog dialog) {
+        java.util.ArrayList<String> order = segmentOrder();
+        int to = index + dir;
+        if (to < 0 || to >= order.size()) {
+            return;
+        }
+        String id = order.remove(index);
+        order.add(to, id);
+        saveSegmentOrder(order);
+        dialog.dismiss();
+        recreate();
+    }
+
+    /** Рамка сегмента: черта и заголовок по центру. Тело дописывает вызывающий. */
+    private LinearLayout openSegment(String title) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(divider());
+        TextView view = line(title, 18, true, 0xFFFFFFFF);
+        view.setGravity(android.view.Gravity.CENTER);
+        view.setPadding(0, 0, 0, dp(6));
+        box.addView(view);
+        return box;
+    }
+
+    private void mount(LinearLayout page, LinearLayout segment) {
+        page.addView(segment, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    /** Две кнопки в одной строке. Длинная подпись переносится, а не выталкивает соседнюю за край. */
+    private void pair(LinearLayout root, Button left, Button right) {
+        left.setTextSize(14);
+        right.setTextSize(14);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        left.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rightLp.leftMargin = dp(8);
+        right.setLayoutParams(rightLp);
+        row.addView(left);
+        row.addView(right);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = dp(4);
+        root.addView(row, rowLp);
+    }
+
+    private void stackPairs(LinearLayout root, java.util.ArrayList<Button> buttons) {
+        for (int i = 0; i < buttons.size(); i += 2) {
+            if (i + 1 < buttons.size()) {
+                pair(root, buttons.get(i), buttons.get(i + 1));
+            } else {
+                root.addView(buttons.get(i));
+            }
+        }
     }
 
     private View splitFold(LinearLayout root) {
@@ -286,9 +477,23 @@ public final class ProbeActivity extends Activity {
     }
 
     private void askVpn() {
+        if (foreignVpnUp()) {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Сейчас работает VPN")
+                    .setMessage("Системный запрос на этой прошивке может оборвать уже включённый VPN. Запуск приложения этого не делает. Открыть запрос всё равно?")
+                    .setNegativeButton("Не трогать", null)
+                    .setPositiveButton("Открыть запрос", (dialog, which) -> openVpnDialog())
+                    .show();
+            return;
+        }
+        openVpnDialog();
+    }
+
+    /** Диалог согласия. Вызывается только с кнопки и только после проверки, что туннель не рвать молча. */
+    private void openVpnDialog() {
         Intent prepare = VpnService.prepare(this);
         if (prepare == null) {
-            Toast.makeText(this, "VPN уже разрешён", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "VPN уже разрешён этому пакету", Toast.LENGTH_SHORT).show();
             show();
             return;
         }
@@ -296,6 +501,43 @@ public final class ProbeActivity extends Activity {
             startActivity(prepare);
         } catch (Throwable t) {
             Toast.makeText(this, "Диалог VPN не открылся", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Чужой или любой активный VPN. Сам prepare здесь не вызывается. */
+    private boolean foreignVpnUp() {
+        try {
+            android.net.ConnectivityManager cm =
+                    (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (cm == null) {
+                return false;
+            }
+            android.net.Network[] nets = cm.getAllNetworks();
+            if (nets == null) {
+                return false;
+            }
+            for (int i = 0; i < nets.length; i++) {
+                android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(nets[i]);
+                if (caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** Режим appops, без VpnService.prepare. На OxygenOS prepare обрывает чужой туннель. */
+    private boolean vpnAllowed() {
+        try {
+            AppOpsManager ops = (AppOpsManager) getSystemService(APP_OPS_SERVICE);
+            if (ops == null) {
+                return false;
+            }
+            int mode = ops.unsafeCheckOpNoThrow("android:activate_vpn", Process.myUid(), getPackageName());
+            return mode == AppOpsManager.MODE_ALLOWED;
+        } catch (Throwable t) {
+            return false;
         }
     }
 
@@ -346,6 +588,9 @@ public final class ProbeActivity extends Activity {
     }
 
     private void show() {
+        if (list == null) {
+            return;
+        }
         list.removeAllViews();
         list.addView(head("Проверка через root"));
         if (rootLines.isEmpty()) {
@@ -446,7 +691,7 @@ public final class ProbeActivity extends Activity {
         special("Без оптимизации батареи", power != null && power.isIgnoringBatteryOptimizations(getPackageName()));
         boolean installs = Build.VERSION.SDK_INT >= 26 && getPackageManager().canRequestPackageInstalls();
         special("Установка пакетов", installs);
-        special("VPN", VpnService.prepare(this) == null);
+        special("VPN", vpnAllowed());
         special("Слушатель уведомлений", secureHas("enabled_notification_listeners", ListenService.class));
         special("Специальные возможности", secureHas("enabled_accessibility_services", AccessService.class));
         special("Служба активна", isAccessibilityRunning());
@@ -1048,11 +1293,12 @@ public final class ProbeActivity extends Activity {
         return edit;
     }
 
-    private void addNotes(LinearLayout root, boolean detailed) {
-        root.addView(head("Уведомления"));
+    private void addNotes(LinearLayout page, boolean detailed) {
+        LinearLayout root = openSegment("Уведомления");
         if (detailed) {
-            TextView note = line("Четыре канала. «Сразу» со звуком. «Тихий» без звука. «Постоянный» не смахивается. «С задержкой» придёт через число секунд из поля ниже, только пока этот процесс жив. Будильник для этого не ставится. Сначала нужно право на уведомления. Поля ниже — заголовок, текст и секунды. Пустое поле берёт запасной текст «Проверка».", 14, false, 0xFFB5B5B5);
-            root.addView(note);
+            root.addView(line("Четыре отдельных канала, не один общий. «Сразу» — высокий приоритет, со звуком канала. «Тихий» — низкий приоритет, звук канала снят. «Постоянный» стоит флаг ongoing: смахнуть нельзя, пока уведомление не снимет это приложение. «С задержкой» ждёт число секунд из поля и срабатывает только пока процесс жив. Будильник, Job и точный Alarm не ставятся: если смахнуть приложение из недавних, отложенное не придёт. Пустой заголовок берёт «Проверка», пустой текст остаётся пустым. Сначала нужно право POST_NOTIFICATIONS, иначе кнопка спросит его и ничего не поставит. Канал создаётся в момент отправки, старый канал с тем же id система не переписывает.", 14, false, 0xFFB5B5B5));
+        } else {
+            root.addView(line("Сразу, тихий, постоянный и с задержкой. Поля — заголовок, текст и секунды.", 14, false, 0xFFB5B5B5));
         }
         root.addView(line("Заголовок", 15, true, 0xFFFFFFFF));
         noteTitle = field("", "Например: Проверка");
@@ -1063,25 +1309,28 @@ public final class ProbeActivity extends Activity {
         root.addView(line("Секунды", 15, true, 0xFFFFFFFF));
         noteDelay = field("", "Например: 5");
         root.addView(noteDelay);
-        root.addView(requestButton("Отправить сразу", v -> postNote("tp_now", "Сразу", NotificationManager.IMPORTANCE_HIGH, false, 0)));
-        root.addView(requestButton("Отправить тихий", v -> postNote("tp_quiet", "Тихий", NotificationManager.IMPORTANCE_LOW, false, 0)));
-        root.addView(requestButton("Отправить постоянный", v -> postNote("tp_stay", "Постоянный", NotificationManager.IMPORTANCE_LOW, true, 0)));
-        root.addView(requestButton("Отправить с задержкой", v -> {
-            int sec = 5;
-            try {
-                sec = Integer.parseInt(noteDelay.getText().toString().trim());
-            } catch (Throwable ignored) {
-            }
-            if (sec < 1) {
-                sec = 1;
-            }
-            if (sec > 600) {
-                sec = 600;
-            }
-            final int wait = sec;
-            Toast.makeText(this, "Уведомление через " + wait + " с", Toast.LENGTH_SHORT).show();
-            handler.postDelayed(() -> postNote("tp_delay", "С задержкой", NotificationManager.IMPORTANCE_DEFAULT, false, 0), wait * 1000L);
-        }));
+        pair(root,
+                requestButton("Отправить сразу", v -> postNote("tp_now", "Сразу", NotificationManager.IMPORTANCE_HIGH, false, 0)),
+                requestButton("Отправить тихий", v -> postNote("tp_quiet", "Тихий", NotificationManager.IMPORTANCE_LOW, false, 0)));
+        pair(root,
+                requestButton("Отправить постоянный", v -> postNote("tp_stay", "Постоянный", NotificationManager.IMPORTANCE_LOW, true, 0)),
+                requestButton("Отправить с задержкой", v -> {
+                    int sec = 5;
+                    try {
+                        sec = Integer.parseInt(noteDelay.getText().toString().trim());
+                    } catch (Throwable ignored) {
+                    }
+                    if (sec < 1) {
+                        sec = 1;
+                    }
+                    if (sec > 600) {
+                        sec = 600;
+                    }
+                    final int wait = sec;
+                    Toast.makeText(this, "Уведомление через " + wait + " с", Toast.LENGTH_SHORT).show();
+                    handler.postDelayed(() -> postNote("tp_delay", "С задержкой", NotificationManager.IMPORTANCE_DEFAULT, false, 0), wait * 1000L);
+                }));
+        mount(page, root);
     }
 
     private void postNote(String channel, String channelName, int importance, boolean ongoing, int ignored) {
@@ -1118,21 +1367,25 @@ public final class ProbeActivity extends Activity {
         Toast.makeText(this, "Уведомление поставлено в канал «" + channelName + "»", Toast.LENGTH_SHORT).show();
     }
 
-    private void addToasts(LinearLayout root, boolean detailed) {
-        root.addView(head("Toast-уведомления"));
+    private void addToasts(LinearLayout page, boolean detailed) {
+        LinearLayout root = openSegment("Toast-уведомления");
         if (detailed) {
-            root.addView(line("Короткий и длинный — обычный системный тост. На Android 11 и новее приложение не может само выбрать угол: система ставит тост внизу. «Сверху», «по центру» и «снизу» рисуют своё окно и работают только если уже выдан показ поверх других окон. Иначе будет обычный тост.", 13, false, 0xFFB5B5B5));
+            root.addView(line("«Короткий» и «Длинный» — обычный Toast. На Android 11 и новее угол выбирает система, почти всегда низ экрана. «Три подряд» ставит три коротких с паузой, очередь системная. «Сверху», «По центру» и «Снизу» рисуют своё окно TYPE_APPLICATION_OVERLAY. Оно встаёт только если уже выдан показ поверх других окон. Иначе будет обычный тост внизу, без ошибки в журнале. Текст берётся из поля. Своё окно не переживает смену приложения так, как системный тост: его гасит таймер.", 14, false, 0xFFB5B5B5));
+        } else {
+            root.addView(line("Короткий и длинный — системный тост. Позиции — своё окно, если разрешён показ поверх.", 14, false, 0xFFB5B5B5));
         }
         toastBody = field("Проверка тоста", "Текст тоста");
         root.addView(toastBody);
-        root.addView(requestButton("Короткий", v -> showProbeToast(false, 1, 0)));
-        root.addView(requestButton("Длинный", v -> showProbeToast(true, 1, 0)));
-        if (detailed) {
-            root.addView(requestButton("Три подряд", v -> showProbeToast(false, 3, 0)));
-            root.addView(requestButton("Сверху", v -> showProbeToast(true, 1, android.view.Gravity.TOP)));
-            root.addView(requestButton("По центру", v -> showProbeToast(true, 1, android.view.Gravity.CENTER)));
-            root.addView(requestButton("Снизу", v -> showProbeToast(false, 1, android.view.Gravity.BOTTOM)));
-        }
+        pair(root,
+                requestButton("Короткий", v -> showProbeToast(false, 1, 0)),
+                requestButton("Длинный", v -> showProbeToast(true, 1, 0)));
+        pair(root,
+                requestButton("Три подряд", v -> showProbeToast(false, 3, 0)),
+                requestButton("Сверху", v -> showProbeToast(true, 1, android.view.Gravity.TOP)));
+        pair(root,
+                requestButton("По центру", v -> showProbeToast(true, 1, android.view.Gravity.CENTER)),
+                requestButton("Снизу", v -> showProbeToast(false, 1, android.view.Gravity.BOTTOM)));
+        mount(page, root);
     }
 
     private void showProbeToast(boolean longToast, int count, int gravity) {
@@ -1183,14 +1436,17 @@ public final class ProbeActivity extends Activity {
         }
     }
 
-    private void addSpeed(LinearLayout root, boolean detailed) {
-        root.addView(head("Скорость сети"));
+    private void addSpeed(LinearLayout page, boolean detailed) {
+        LinearLayout root = openSegment("Скорость сети");
         if (detailed) {
-            root.addView(line("Сначала короткий запрос к ya.ru, это задержка. Потом загрузка одного файла, около 6 МБ, не дольше 20 секунд. Если адрес не открылся, берётся запасной. Это не рейтинг оператора: один поток, без нескольких серверов. Замер идёт через ту сеть, которая сейчас работает.", 13, false, 0xFFB5B5B5));
+            root.addView(line("Сначала короткий HEAD к ya.ru: это задержка до первого ответа, не скорость канала. Потом один поток качает файл около 6 МБ, не дольше 20 секунд. Если первый адрес не открылся, берётся запасной. Это не рейтинг оператора и не несколько серверов: один поток через ту сеть, которая сейчас у процесса, включая уже включённый VPN. Цифра — мегабиты в секунду по фактически пришедшим байтам. Мало данных строка не называет скоростью.", 14, false, 0xFFB5B5B5));
+        } else {
+            root.addView(line("Задержка и одна загрузка через текущую сеть.", 14, false, 0xFFB5B5B5));
         }
         speedView = line("Ещё не мерили.", 14, false, 0xFFB5B5B5);
         root.addView(speedView);
         root.addView(requestButton("Проверить скорость", v -> runSpeed()));
+        mount(page, root);
     }
 
     private void runSpeed() {
@@ -1223,7 +1479,7 @@ public final class ProbeActivity extends Activity {
                     conn = (java.net.HttpURLConnection) new java.net.URL(urls[i]).openConnection();
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(20000);
-                    conn.setRequestProperty("User-Agent", "TestPermissions/1.19");
+                    conn.setRequestProperty("User-Agent", "TestPermissions/1.20");
                     java.io.InputStream in = conn.getInputStream();
                     byte[] buf = new byte[16384];
                     long bytes = 0;
@@ -1261,72 +1517,130 @@ public final class ProbeActivity extends Activity {
         }, "speed").start();
     }
 
-    private void addCatalog(LinearLayout root) {
-        root.addView(head("Запросы по одному"));
-        root.addView(line("Каждая кнопка открывает только свой системный запрос. «Запросить все» их не нажимает.", 13, false, 0xFFB5B5B5));
-        catalog(root, "Поверх других окон",
-                "Страница разрешения рисовать поверх чужих окон. Пока оно выключено, свои тосты сверху и по центру не встанут.",
+    private void addCatalog(LinearLayout page, boolean detailed) {
+        LinearLayout root = openSegment("Запросы по одному");
+        if (detailed) {
+            root.addView(line("Каждая кнопка открывает только свой системный запрос. «Запросить все» их не нажимает. Редкие права чужих приложений стоят в этом же списке: отдельного сегмента больше нет. Диалог чужого права появляется, только если на телефоне установлен владелец. Иначе тост скажет, что владельца нет. Специальный доступ открывает системный экран, не окно «разрешить». VPN здесь — единственное место, где вызывается системный запрос туннеля. Если VPN уже работает, сначала будет вопрос, потому что на этой прошивке запрос может оборвать текущее подключение. Запуск приложения запрос не открывает.", 14, false, 0xFFB5B5B5));
+        } else {
+            root.addView(line("Один запрос на кнопку. VPN спросит, если туннель уже работает.", 14, false, 0xFFB5B5B5));
+        }
+        java.util.ArrayList<Button> compact = detailed ? null : new java.util.ArrayList<Button>();
+        catalog(root, compact, "Поверх других окон",
+                "Страница разрешения рисовать поверх чужих окон. Пока оно выключено, свои тосты сверху и по центру не встанут. Это не право в обычном диалоге: его включает только эта страница.",
                 this::askOverlay);
-        catalog(root, "Изменение системных настроек",
-                "Право WRITE_SETTINGS. Без него пакет не может писать яркость, таймаут экрана и другие системные настройки.",
+        catalog(root, compact, "Изменение системных настроек",
+                "Право WRITE_SETTINGS. Без него пакет не может писать яркость, таймаут экрана и другие системные настройки. Страница одна на пакет.",
                 this::askWriteSettings);
-        catalog(root, "Все файлы",
-                "Доступ ко всему хранилищу, не только к своим каталогам и выбранным фото. На Android 11 и новее это отдельная страница.",
+        catalog(root, compact, "Все файлы",
+                "Доступ ко всему хранилищу, не только к своим каталогам и выбранным фото. На Android 11 и новее это отдельная страница «все файлы», не разрешение READ_EXTERNAL_STORAGE.",
                 this::askAllFiles);
-        catalog(root, "Будильники и напоминания",
+        catalog(root, compact, "Будильники и напоминания",
                 "Страница точных будильников. Кнопка только открывает её. Если пакет скрыт правилом батареи, список может быть пуст для него — это правило системы, не текст этого экрана.",
                 this::askAlarms);
-        catalog(root, "Управление Wi-Fi",
-                "Страница, где пакету разрешают менять состояние Wi-Fi. Это не подробный журнал сетей.",
+        catalog(root, compact, "Управление Wi-Fi",
+                "Страница, где пакету разрешают менять состояние Wi-Fi. Это не подробный журнал сетей и не право читать пароль.",
                 this::askWifi);
-        catalog(root, "Премиум-SMS",
+        catalog(root, compact, "Премиум-SMS",
                 "Список платных SMS. Пока система не записала пакет, список для него пустой, даже если право есть в манифесте.",
                 this::askPremium);
-        catalog(root, "NFC-метка",
+        catalog(root, compact, "NFC-метка",
                 "Страница NFC. Запуск меткой появляется в списке после отдельной записи, само открытие страницы запись не делает.",
                 this::askNfc);
-        catalog(root, "Данные об использовании",
-                "Доступ к статистике использования приложений. Его спрашивают лаунчеры, экономия батареи и родительский контроль.",
+        catalog(root, compact, "Данные об использовании",
+                "Доступ к статистике использования приложений. Его спрашивают лаунчеры, экономия батареи и родительский контроль. Включается в общем списке, не диалогом.",
                 this::askUsage);
-        catalog(root, "Установка пакетов",
-                "Разрешение ставить APK из этого приложения, не из магазина.",
+        catalog(root, compact, "Установка пакетов",
+                "Разрешение ставить APK из этого приложения, не из магазина. Страница «неизвестные приложения» именно для этого пакета.",
                 this::askInstall);
-        catalog(root, "Энергосбережение",
+        catalog(root, compact, "Энергосбережение",
                 "Просьба не ограничивать батарею. Система покажет свой диалог. Если пакет уже в белом списке, диалог может сразу закрыться.",
                 this::askBattery);
-        catalog(root, "Не беспокоить",
+        catalog(root, compact, "Не беспокоить",
                 "Доступ к политике «Не беспокоить»: читать и менять её может только тот, кого пустили на эту страницу.",
                 this::askDnd);
-        catalog(root, "Слушатель уведомлений",
-                "Список доступа к уведомлениям. Здесь включается служба именно этого пакета, если она объявлена.",
+        catalog(root, compact, "Слушатель уведомлений",
+                "Список доступа к уведомлениям. Здесь включается служба именно этого пакета, если она объявлена. Без включения служба не видит чужие уведомления.",
                 this::askListener);
-        catalog(root, "Специальные возможности",
-                "Общий список служб. Служба этого пакета в нём есть и сама ничего не делает: пункт нужен, чтобы его можно было включить.",
+        catalog(root, compact, "Специальные возможности",
+                "Общий список служб. Служба этого пакета в нём есть и сама ничего не делает: пункт нужен, чтобы его можно было включить и увидеть зелёным в детальной проверке.",
                 () -> openFirst(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        catalog(root, "Администратор устройства",
+        catalog(root, compact, "Администратор устройства",
                 "Если администратор этого пакета ещё не включён, откроется запрос. Если уже включён — список администраторов, а не окно, которое сразу гаснет.",
                 () -> openScreen(0));
-        catalog(root, "Полный экран уведомления",
-                "Разрешение показывать уведомление на весь экран, как входящий звонок. На Android 14 это отдельная страница.",
+        catalog(root, compact, "Полный экран уведомления",
+                "Разрешение показывать уведомление на весь экран, как входящий звонок. На Android 14 это отдельная страница. Ниже Android 14 страница может отсутствовать.",
                 this::askFullScreen);
-        catalog(root, "VPN",
-                "Только диалог согласия. Пустая служба VPN не запускается, уже работающий туннель из-за одной этой кнопки не рвётся. Если согласие уже есть, будет тост и всё.",
+        catalog(root, compact, "VPN",
+                "Только диалог согласия, и только если ты нажал эту кнопку. Пустая служба VPN не запускается и туннель сама не поднимает. Если другой VPN уже работает, сначала вопрос: системный запрос на OxygenOS может оборвать текущее подключение. Запуск стенда prepare не вызывает. Зелёное в детальной проверке — режим appops android:activate_vpn уже allow, без вызова prepare.",
                 this::askVpn);
-        catalog(root, "Приложение для отладки",
+        catalog(root, compact, "Приложение для отладки",
                 "Пытается записать этот пакет в debug_app, тот самый пункт «выбрать приложение для отладки». Без права писать защищённые настройки запись не встанет, и экран честно напишет отказ. Рядом открываются параметры разработчика, если прошивка их пускает.",
                 this::askDebug);
-        catalog(root, "Запись экрана",
+        catalog(root, compact, "Запись экрана",
                 "Системный диалог трансляции. После согласия служба показывает индикатор и считает кадры. Остановка — кнопкой в карточке трансляции или в уведомлении. Старый интент согласия повторно не используется.",
                 this::beginCastConsent);
-        catalog(root, "Роль SMS",
+        catalog(root, compact, "Роль SMS",
                 "Просит сделать этот пакет приложением для SMS по умолчанию. Это меняет обработчик сообщений. В «Запросить все» этой кнопки нет. Своей настоящей SMS-программы у пакета нет, после проверки роль лучше вернуть своему приложению.",
                 this::askSmsRole);
-        catalog(root, "Отпечаток",
-                "Системное окно биометрии. Отпечаток никуда не отправляется, результат только в тосте.",
+        catalog(root, compact, "Отпечаток",
+                "Системное окно биометрии. Отпечаток никуда не отправляется, результат только в тосте. Это проверка, что окно открывается, а не запись пальца в пакет.",
                 this::askBiometric);
+        catalog(root, compact, "Здоровье и спорт",
+                "Один диалог на ACTIVITY_RECOGNITION и чтение шагов, пульса и тренировок. На части прошивок шаги и пульс показывает только Health Connect, обычный диалог их не отдаёт. Кнопка стоит в общем ряду, не отдельно от остальных запросов.",
+                this::askHealth);
+        catalog(root, compact, "Управление медиа",
+                "Страница, где пакету можно разрешить управлять чужими медиафайлами без выбора каждого. На прошивке без этого экрана будет тост, право в манифесте от этого не пропадает.",
+                () -> openSpecial("android.settings.REQUEST_MANAGE_MEDIA", true));
+        catalog(root, compact, "Включение экрана",
+                "Страница права включать экран из фона. Есть не на всех сборках Android 14. Если экрана нет, тост так и скажет.",
+                () -> openSpecial("android.settings.TURN_SCREEN_ON_SETTINGS", true));
+        catalog(root, compact, "Termux: RUN_COMMAND",
+                "Чужое право Termux. Диалог будет, только если Termux установлен: систему так устроено, владельца нет — диалога нет. В манифесте строка уже есть.",
+                () -> askOwned("com.termux.permission.RUN_COMMAND", "Termux"));
+        catalog(root, compact, "Terminal Emulator: RUN_SCRIPT",
+                "Право запускать скрипт в Terminal Emulator. Без установленного владельца диалог не появится.",
+                () -> askOwned("jackpal.androidterm.permission.RUN_SCRIPT", "Terminal Emulator"));
+        catalog(root, compact, "Terminal Emulator: APPEND_TO_PATH",
+                "Право дописать каталог в конец PATH терминала. Владелец — Terminal Emulator.",
+                () -> askOwned("jackpal.androidterm.permission.APPEND_TO_PATH", "Terminal Emulator"));
+        catalog(root, compact, "Terminal Emulator: PREPEND_TO_PATH",
+                "Право дописать каталог в начало PATH терминала. Владелец — Terminal Emulator.",
+                () -> askOwned("jackpal.androidterm.permission.PREPEND_TO_PATH", "Terminal Emulator"));
+        catalog(root, compact, "TermOne Plus: RUN_SCRIPT",
+                "То же, что RUN_SCRIPT, но владелец TermOne Plus. Пакет другой, право другое.",
+                () -> askOwned("com.termoneplus.permission.RUN_SCRIPT", "TermOne Plus"));
+        catalog(root, compact, "NetHunter: RUN_SCRIPT",
+                "Скрипт в терминале NetHunter без отдельного su. Диалог только если NetHunter установлен.",
+                () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT", "NetHunter"));
+        catalog(root, compact, "NetHunter: RUN_SCRIPT_SU",
+                "Скрипт NetHunter через su. Это не выдаёт root само по себе: сначала нужен владелец и его диалог.",
+                () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT_SU", "NetHunter"));
+        catalog(root, compact, "NetHunter: RUN_SCRIPT_NH",
+                "Скрипт в окружении NetHunter. Отдельное право от обычного RUN_SCRIPT.",
+                () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT_NH", "NetHunter"));
+        catalog(root, compact, "NetHunter: RUN_SCRIPT_NH_LOGIN",
+                "Скрипт NetHunter с входом в оболочку. Тоже только при установленном владельце.",
+                () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT_NH_LOGIN", "NetHunter"));
+        catalog(root, compact, "Shizuku: API_V23",
+                "Право звать API Shizuku. Диалог показывает менеджер Shizuku, если он установлен. Само право root не заменяет.",
+                () -> askOwned("moe.shizuku.manager.permission.API_V23", "Shizuku"));
+        catalog(root, compact, "Tasker: RUN_TASKS",
+                "Право запускать задачи Tasker. Без установленного Tasker система диалог не рисует.",
+                () -> askOwned("net.dinglisch.android.tasker.PERMISSION_RUN_TASKS", "Tasker"));
+        catalog(root, compact, "Голосовая почта",
+                "ADD_VOICEMAIL — право оператора. Обычный пакет его не получает, в детальной проверке строка синяя, не красная. Кнопка всё равно пробует диалог, если владелец голосовой почты установлен.",
+                () -> askOwned("com.android.voicemail.permission.ADD_VOICEMAIL", "приложение голосовой почты"));
+        if (compact != null) {
+            stackPairs(root, compact);
+        }
+        mount(page, root);
     }
 
-    private void catalog(LinearLayout root, String title, String about, Runnable action) {
+    private void catalog(LinearLayout root, java.util.ArrayList<Button> compact, String title, String about, Runnable action) {
+        if (compact != null) {
+            compact.add(requestButton(title, v -> action.run()));
+            return;
+        }
         TextView name = line(title, 16, true, 0xFFFFFFFF);
         name.setPadding(0, dp(10), 0, 0);
         root.addView(name);
@@ -1794,10 +2108,12 @@ public final class ProbeActivity extends Activity {
         super.onDestroy();
     }
 
-    private void addLsp(LinearLayout root, boolean detailed) {
-        root.addView(head("Проверка LSPosed"));
+    private void addLsp(LinearLayout page, boolean detailed) {
+        LinearLayout root = openSegment("Проверка LSPosed");
         if (detailed) {
-            root.addView(line("Первая строка смотрит, загружен ли модуль в самом тестовом приложении. Для этого в LSPosed нужно отметить и его, и com.android.systemui. Кнопка проверки шлёт один запрос и 1,5 секунды собирает ответы отмеченных процессов. SMS и пропущенный вызов к этому не привязаны: они как прежде идут только через root.", 14, false, 0xFFB5B5B5));
+            root.addView(line("Первая строка смотрит, загружен ли модуль в самом тестовом приложении. Для этого в LSPosed нужно отметить и его, и com.android.systemui. Без второй галочки строка останется «не активен», даже если Интерфейс уже отмечен. Кнопка проверки шлёт один запрос и 1,5 секунды собирает ответы отмеченных процессов, без повтора одной пары пакет+pid. Перезапуск SystemUI через root нужен, чтобы новая галочка заработала без перезагрузки. SMS и пропущенный вызов к этой проверке не привязаны: они идут только через root.", 14, false, 0xFFB5B5B5));
+        } else {
+            root.addView(line("Активен ли модуль в этом процессе и кто ответил на один запрос.", 14, false, 0xFFB5B5B5));
         }
         boolean alive = false;
         int api = -1;
@@ -1813,8 +2129,10 @@ public final class ProbeActivity extends Activity {
                 16, true, alive ? GREEN : GRAY));
         lspLog = line("Ответ ещё не запрашивался.", 14, false, 0xFFB5B5B5);
         root.addView(lspLog);
-        root.addView(requestButton("Проверить мост LSPosed", v -> pingLsp()));
-        root.addView(requestButton("Перезапустить SystemUI (root)", v -> restartSystemUi()));
+        pair(root,
+                requestButton("Проверить LSPosed", v -> pingLsp()),
+                requestButton("Перезапустить SystemUI", v -> restartSystemUi()));
+        mount(page, root);
     }
 
     private Button rootButton;
@@ -1824,10 +2142,12 @@ public final class ProbeActivity extends Activity {
     private String rootReport = "";
     private boolean rootBusy;
 
-    private void addRootDiag(LinearLayout root, boolean detailed) {
-        root.addView(head("Диагностика root"));
+    private void addRootDiag(LinearLayout page, boolean detailed) {
+        LinearLayout root = openSegment("Диагностика root");
         if (detailed) {
-            root.addView(line("Сначала смотрит без su: файлы, пакеты менеджеров и свойства загрузки. Потом один раз запускает su и передаёт ему один скрипт. Отдельные команды по одной не шлёт. Если менеджер спросит разрешение, есть 12 секунд.", 14, false, 0xFFB5B5B5));
+            root.addView(line("Сначала осмотр без su: пути бинарника, пакеты менеджеров и свойства загрузки. Потом один процесс su и один скрипт в stdin. Отдельные команды по одной не шлются. Если менеджер спросит разрешение, есть 12 секунд. В отчёт входят провайдер, способ, демон, сессия, SELinux, CapEff, пространство имён, ядро, Zygisk, SuSFS и активные модули. Отказ, таймаут и stderr пишутся в карточку, короткий тост вместо отчёта не подменяет текст. «Скопировать отчёт» кладёт в буфер всё, что уже собрано, чтобы отправить для разбора.", 14, false, 0xFFB5B5B5));
+        } else {
+            root.addView(line("Один запуск su и отчёт. Короткого тоста вместо текста нет.", 14, false, 0xFFB5B5B5));
         }
         rootStatus = line("Проверка ещё не запускалась.", 18, true, 0xFFFFFFFF);
         root.addView(rootStatus);
@@ -1838,12 +2158,12 @@ public final class ProbeActivity extends Activity {
         progressLp.topMargin = dp(8);
         root.addView(rootProgress, progressLp);
         rootButton = requestButton("Проверить root", v -> runRootDiag());
-        root.addView(rootButton);
+        pair(root, rootButton, requestButton("Скопировать отчёт", v -> copyRootReport()));
         rootDetail = line("Нажми «Проверить root».", 13, false, 0xFFB5B5B5);
         rootDetail.setTypeface(android.graphics.Typeface.MONOSPACE);
         rootDetail.setTextIsSelectable(true);
         root.addView(rootDetail);
-        root.addView(requestButton("Скопировать отчёт", v -> copyRootReport()));
+        mount(page, root);
     }
 
     private void runRootDiag() {
@@ -1982,29 +2302,43 @@ public final class ProbeActivity extends Activity {
         }).start();
     }
 
-    private void addCalls(LinearLayout root, boolean detailed) {
+    private void addCalls(LinearLayout page, boolean detailed) {
         android.content.SharedPreferences prefs = getSharedPreferences("probe", MODE_PRIVATE);
-        root.addView(head("Пропущенный вызов и SMS-сообщение"));
+        LinearLayout root = openSegment("Пропущенный вызов и SMS-сообщение");
         if (detailed) {
-            root.addView(line("Номер берётся из поля. Пустое поле возвращает запас: 00000 для звонка и 89990001122 для SMS. «Выбрать из контактов» открывает системный список и читает только тот номер, который ты указал. Отдельное право на всю книгу не запрашивается. Пропущенный пишется в журнал Телефона, затем root просит значок у самого Телефона. SMS собирается как входящий PDU и отдаётся службе isms от root. Плюс и цифры — международный номер, одни цифры — национальный, буквы — имя до 11 символов. Имитация звонка — картинка и мелодия. Красный и зелёный кружки только закрывают картинку, вызова нет.", 14, false, 0xFFB5B5B5));
+            root.addView(line("Номер берётся из поля. Пустое поле возвращает запас: 00000 для звонка и 89990001122 для SMS. «Выбрать из контактов» открывает системный список и читает только тот номер, который указан. Отдельное право на всю книгу не запрашивается. Пропущенный пишется в журнал Телефона, затем root просит значок у самого Телефона. «Пропущенный сразу» пишет сейчас. «Пропущенный через 5 с» ждёт и просит не закрывать приложение. Имитация ниже — только картинка и мелодия. Красный и зелёный кружки закрывают картинку, вызова нет, в журнал она не пишется. Дальше, после отступа, уже SMS: входящий PDU отдаётся службе isms от root. Плюс и цифры — международный номер, одни цифры — национальный, буквы — имя до 11 символов. Текст длиннее 70 символов в одно SMS не влезает, уйдёт начало.", 14, false, 0xFFB5B5B5));
+        } else {
+            root.addView(line("Пропущенный — в журнал. Имитация — картинка без вызова. Ниже, отдельно, SMS.", 14, false, 0xFFB5B5B5));
         }
         root.addView(line("Номер пропущенного", 15, true, 0xFFFFFFFF));
         callNumber = field(prefOr(prefs, "call_number", "00000"), "00000");
         callNumber.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
         root.addView(callNumber);
-        root.addView(requestButton("Выбрать из контактов", v -> pickContact(81)));
-        root.addView(requestButton("Пропущенный сразу", v -> writeMissed(0)));
+        pair(root,
+                requestButton("Выбрать из контактов", v -> pickContact(81)),
+                requestButton("Пропущенный сразу", v -> writeMissed(0)));
         root.addView(requestButton("Пропущенный через 5 с", v -> writeMissed(5)));
+        Button fake = requestButton("Имитация звонка", v -> fakeRing());
+        fake.setTextColor(0xFFFFFFFF);
+        GradientDrawable fakeBg = new GradientDrawable();
+        fakeBg.setColor(0xFF1A3A5C);
+        fakeBg.setCornerRadius(dp(18));
+        fakeBg.setStroke(dp(2), 0xFF3DA5FF);
+        fake.setBackground(fakeBg);
+        root.addView(fake);
+        View gap = new View(this);
+        root.addView(gap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(18)));
         root.addView(line("Номер SMS", 15, true, 0xFFFFFFFF));
         smsNumber = field(prefOr(prefs, "sms_number", "89990001122"), "89990001122");
         root.addView(smsNumber);
-        root.addView(requestButton("Выбрать из контактов", v -> pickContact(82)));
+        pair(root,
+                requestButton("Выбрать из контактов", v -> pickContact(82)),
+                requestButton("SMS сразу", v -> writeSms(0)));
         root.addView(line("Текст SMS", 15, true, 0xFFFFFFFF));
         smsBody = field(prefOr(prefs, "sms_body", "Тестовое сообщение. Ответить нельзя."), "Тестовое сообщение. Ответить нельзя.");
         root.addView(smsBody);
-        root.addView(requestButton("SMS сразу", v -> writeSms(0)));
         root.addView(requestButton("SMS через 5 с", v -> writeSms(5)));
-        root.addView(requestButton("Имитация звонка", v -> fakeRing()));
+        mount(page, root);
     }
 
     private void writeMissed(int delaySec) {
@@ -2555,11 +2889,12 @@ public final class ProbeActivity extends Activity {
         return inFront;
     }
 
-    private void addCast(LinearLayout root, boolean detailed) {
-        root.addView(divider());
-        root.addView(head("Трансляция экрана"));
+    private void addCast(LinearLayout page, boolean detailed) {
+        LinearLayout root = openSegment("Трансляция экрана");
         if (detailed) {
-            root.addView(line("«Запросить трансляцию сейчас» каждый раз открывает новый системный диалог. Старое согласие не хранится. «Имитировать внешний запрос» ждёт 5 секунд: за это время можно уйти на рабочий стол. Потом придёт уведомление «Принять». Если приложение на экране или выдано право поверх окон, диалог откроется сам. Без этого права Android не даёт окну всплыть из фона: это ограничение системы, не поломка. Индикатор в шторке появляется, когда служба уже считает кадры. Ошибки остаются в тексте ниже, его можно скопировать. Из консоли: adb shell am broadcast -a ru.nickstokes215.testpermissions.SIMULATE_REMOTE_CAST", 14, false, 0xFFB5B5B5));
+            root.addView(line("«Запросить трансляцию сейчас» каждый раз открывает новый системный диалог. Старое согласие не хранится и повторно не используется. «Имитировать внешний запрос» ждёт 5 секунд: за это время можно уйти на рабочий стол. Потом придёт уведомление «Принять». Если приложение на экране или выдано право поверх окон, диалог откроется сам. Без этого права Android не даёт окну всплыть из фона: это ограничение системы, не поломка. Индикатор в шторке появляется, когда служба уже считает кадры. Ошибки остаются в тексте ниже, его можно скопировать. Из консоли: adb shell am broadcast -a ru.nickstokes215.testpermissions.SIMULATE_REMOTE_CAST. Остановка гасит службу и счётчик.", 14, false, 0xFFB5B5B5));
+        } else {
+            root.addView(line("Новый диалог каждый раз. Внешний запрос ждёт 5 секунд. Остановка гасит службу.", 14, false, 0xFFB5B5B5));
         }
         castStatus = line(ScreenCastService.running()
                 ? "Трансляция активна • кадров: " + ScreenCastService.frames()
@@ -2568,11 +2903,13 @@ public final class ProbeActivity extends Activity {
         castLog = line("Ошибок пока нет.", 13, false, 0xFFB5B5B5);
         castLog.setTextIsSelectable(true);
         root.addView(castLog);
-        root.addView(requestButton("Скопировать лог", v -> copyCastLog()));
-        root.addView(requestButton("Запросить трансляцию сейчас", v -> beginCastConsent()));
-        root.addView(requestButton("Имитировать внешний запрос (через 5 сек)", v -> simulateIncoming()));
-        root.addView(requestButton("Остановить", v -> stopCast()));
-        root.addView(divider());
+        pair(root,
+                requestButton("Запросить сейчас", v -> beginCastConsent()),
+                requestButton("Внешний через 5 с", v -> simulateIncoming()));
+        pair(root,
+                requestButton("Остановить", v -> stopCast()),
+                requestButton("Скопировать лог", v -> copyCastLog()));
+        mount(page, root);
     }
 
     private View divider() {
@@ -2772,14 +3109,72 @@ public final class ProbeActivity extends Activity {
         fakeTone = null;
     }
 
-    private void addLinks(LinearLayout root) {
-        root.addView(head("Поддерживаемые ссылки"));
-        root.addView(line("Схема testpermissions://repo всегда открывается здесь. Ссылка https://github.com/nickstokes215/apps-permissions откроется здесь, только если в системе это приложение выбрано обработчиком. Проверки сайта нет, поэтому браузер может остаться первым.", 13, false, 0xFFB5B5B5));
-        root.addView(requestButton("Открыть ссылку репозитория", v ->
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/nickstokes215/apps-permissions")))));
-        root.addView(requestButton("Открыть свою схему", v ->
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("testpermissions://repo")))));
+    private void addDetail(LinearLayout page, boolean detailed) {
+        LinearLayout root = openSegment("Детальная проверка");
+        if (detailed) {
+            TextView guide = line("Как читать список ниже. Зелёное — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит. Серое «подпись» — право в манифесте есть, обычному пакету Android отвечает, что тип не меняется, и ничего не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. «Запросить root» вызывает su. Magisk показывает своё окно. KernelSU и APatch окно не поднимают: если uid не 0, придёт уведомление, право выдаётся в их менеджере на этот пакет. «Проверить через root» читает белый список батареи, корзину простоя, appops и XML Oxygen. «Экраны прав» открывает системную страницу и остаётся на ней. Строка VPN не вызывает VpnService.prepare: зелёное значит, что режим android:activate_vpn уже allow. Ниже сначала проверка через root, потом то, что этот экран умеет прочитать сам, затем группы прав из манифеста.", 14, false, 0xFFB5B5B5);
+            guide.setPadding(0, dp(4), 0, dp(4));
+            root.addView(guide);
+        } else {
+            root.addView(line("Зелёное — принято. Красное — отказ. Серое — подпись. Жёлтое — экран не читает.", 14, false, 0xFFB5B5B5));
+        }
+        list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        root.addView(list);
+        root.addView(requestButton("Скопировать результаты", v -> copyDetail()));
+        mount(page, root);
+    }
+
+    private void copyDetail() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Детальная проверка ").append(getPackageName()).append('\n');
+        if (list != null && list.getParent() instanceof View) {
+            collectText((View) list.getParent(), sb);
+        }
+        String text = sb.toString().trim();
+        android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            Toast.makeText(this, "Буфер обмена недоступен", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("детальная проверка", text));
+        Toast.makeText(this, "Результаты скопированы", Toast.LENGTH_SHORT).show();
+    }
+
+    private void collectText(View view, StringBuilder sb) {
+        if (view instanceof Button) {
+            return;
+        }
+        if (view instanceof TextView) {
+            CharSequence value = ((TextView) view).getText();
+            if (value != null && value.length() > 0) {
+                sb.append(value).append('\n');
+            }
+            return;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                collectText(group.getChildAt(i), sb);
+            }
+        }
+    }
+
+    private void addLinks(LinearLayout page, boolean detailed) {
+        LinearLayout root = openSegment("Поддерживаемые ссылки");
+        if (detailed) {
+            root.addView(line("Схема testpermissions://repo всегда открывается здесь: фильтр стоит в манифесте, система не спрашивает подтверждения для своей схемы, если других претендентов нет. Ссылка https://github.com/nickstokes215/apps-permissions откроется здесь, только если в системе это приложение выбрано обработчиком и стоит «всегда» или «открывать поддерживаемые ссылки». Проверки сайта нет, поэтому браузер может остаться первым. Кнопка «Экран открывать по умолчанию» ведёт на системную страницу именно этого пакета. Если прошивка её прячет, откроется страница приложения.", 14, false, 0xFFB5B5B5));
+        } else {
+            root.addView(line("Своя схема открывается здесь. Ссылка репозитория — если пакет выбран обработчиком.", 14, false, 0xFFB5B5B5));
+        }
+        pair(root,
+                requestButton("Ссылка репозитория", v ->
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/nickstokes215/apps-permissions")))),
+                requestButton("Своя схема", v ->
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("testpermissions://repo")))));
         root.addView(requestButton("Экран открывать по умолчанию", v -> openLinkSettings()));
+        mount(page, root);
     }
 
     private void openLinkSettings() {
