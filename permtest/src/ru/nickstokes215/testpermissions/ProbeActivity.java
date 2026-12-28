@@ -14,7 +14,9 @@ import android.app.NotificationManager;
 import android.app.admin.DevicePolicyManager;
 import android.app.usage.UsageStatsManager;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PermissionInfo;
@@ -49,7 +51,7 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.14. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
+ * Версия 1.15. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
  * Уже включённый VPN этот экран сам не гасит.
  * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
@@ -85,8 +87,8 @@ public final class ProbeActivity extends Activity {
         root.addView(title);
         boolean detailed = detailed();
         TextView lead = line(detailed
-                ? "Пакет ru.nickstokes215.testpermissions, версия 1.14. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
-                : "Пакет ru.nickstokes215.testpermissions, версия 1.14. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
+                ? "Пакет ru.nickstokes215.testpermissions, версия 1.15. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
+                : "Пакет ru.nickstokes215.testpermissions, версия 1.15. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
                 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
@@ -1202,7 +1204,7 @@ public final class ProbeActivity extends Activity {
                     conn = (java.net.HttpURLConnection) new java.net.URL(urls[i]).openConnection();
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(20000);
-                    conn.setRequestProperty("User-Agent", "TestPermissions/1.14");
+                    conn.setRequestProperty("User-Agent", "TestPermissions/1.15");
                     java.io.InputStream in = conn.getInputStream();
                     byte[] buf = new byte[16384];
                     long bytes = 0;
@@ -1786,7 +1788,7 @@ public final class ProbeActivity extends Activity {
     private void addCalls(LinearLayout root, boolean detailed) {
         root.addView(head("Пропущенный вызов и SMS-сообщение"));
         if (detailed) {
-            root.addView(line("Абонент «Тестовый звонок», номер 0000. Уведомление от этого пакета не ставится: в шторке должно быть написано «Телефон», не «Тестовое приложение». Строка пишется в журнал, затем root шлёт явный запрос приложению Телефон и системной службе. Если наборщик запрос не принял, запись в журнале есть, а значка в шторке нет. SMS сначала пишется от имени приложения SMS по умолчанию. Если провайдер отказал, строка и цепочка диалога пишутся в базу mmssms.db. Успех не объявляется, пока запись не принята. Имитация звонка — картинка и мелодия. «Ответить» и «Отклонить» только закрывают картинку, вызова нет.", 14, false, 0xFFB5B5B5));
+            root.addView(line("Абонент «Тестовый звонок», номер 0000. Уведомление от этого пакета не ставится: в шторке должно быть написано «Телефон», не «Тестовое приложение». Строка пишется в журнал, затем root шлёт явный запрос приложению Телефон и системной службе. Если наборщик запрос не принял, запись в журнале есть, а значка в шторке нет. SMS собирается как настоящий входящий PDU и отдаётся системной службе isms от root. Вставка в ящик и am broadcast не используются: так Google Messages не показывает уведомление. Если isms недоступен, тот же процесс шлёт SMS_DELIVER самому приложению SMS. Окно покажет stdout, stderr и код возврата. Имитация звонка — картинка и мелодия. «Ответить» и «Отклонить» только закрывают картинку, вызова нет.", 14, false, 0xFFB5B5B5));
         }
         root.addView(requestButton("Пропущенный сразу", v -> writeMissed(0)));
         root.addView(requestButton("Пропущенный через 5 с", v -> writeMissed(5)));
@@ -1850,82 +1852,249 @@ public final class ProbeActivity extends Activity {
 
     private void writeSms(int delaySec) {
         if (delaySec > 0) {
-            Toast.makeText(this, "SMS через " + delaySec + " с. Не закрывай приложение.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "SMS через " + delaySec + " с. Можно свернуть.", Toast.LENGTH_LONG).show();
             handler.postDelayed(() -> writeSms(0), delaySec * 1000L);
             return;
         }
-        boolean local = false;
+        final String sender = "+79990001122";
+        final String text = "Тестовое сообщение. Ответить нельзя.";
+        final SmsPdu pdu;
         try {
-            android.content.ContentValues values = new android.content.ContentValues();
-            values.put("address", "0000");
-            values.put("body", "Тестовое сообщение. Ответить нельзя.");
-            values.put("read", 0);
-            values.put("seen", 0);
-            values.put("date", System.currentTimeMillis());
-            values.put("date_sent", System.currentTimeMillis());
-            values.put("type", 1);
-            local = getContentResolver().insert(Uri.parse("content://sms/inbox"), values) != null;
-        } catch (Throwable ignored) {
-            local = false;
-        }
-        if (local) {
-            Toast.makeText(this, "SMS принял провайдер.", Toast.LENGTH_LONG).show();
+            pdu = SmsPdu.deliver(sender, text);
+        } catch (Throwable t) {
+            showSmsLog("PDU не собран.\n" + t.getMessage());
             return;
         }
-        final long when = System.currentTimeMillis();
+        String parsed = checkPdu(pdu);
+        if (parsed != null) {
+            showSmsLog("PDU не распарсился, отправка отменена.\n" + parsed + "\nhex " + pdu.hex());
+            return;
+        }
+        final int subId = smsSubId();
+        Toast.makeText(this, "SMS собирается, subId " + subId, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            String script = "set +e\n"
-                    + "ok=0\n"
-                    + "sms=$(cmd role get-role-holders android.app.role.SMS 2>/dev/null | tr -d '[:space:]')\n"
-                    + "echo \"SMS_ROLE $sms\"\n"
-                    + "uid=$(cmd package list packages -U --user 0 \"$sms\" 2>/dev/null | sed -n 's/.*uid://p' | tr -d '[:space:]')\n"
-                    + "echo \"SMS_UID $uid\"\n"
-                    + "body='Тестовое сообщение. Ответить нельзя.'\n"
-                    + "insert() {\n"
-                    + "  out=$(content insert --uri \"$1\" --bind address:s:0000 --bind body:s:\"$body\" --bind read:i:0 --bind seen:i:0 --bind date:l:"
-                    + when + " --bind date_sent:l:" + when + " --bind type:i:1 --bind protocol:i:0 2>&1)\n"
-                    + "  echo \"CONTENT $2 $1 $out\"\n"
-                    + "  case \"$out\" in *content://*) ok=1;; esac\n"
-                    + "}\n"
-                    + "if [ -n \"$uid\" ]; then\n"
-                    + "  for uri in content://sms/inbox content://sms; do\n"
-                    + "    out=$(su \"$uid\" -c \"content insert --uri $uri --bind address:s:0000 --bind body:s:Тестовое_сообщение._Ответить_нельзя. --bind read:i:0 --bind seen:i:0 --bind date:l:"
-                    + when + " --bind date_sent:l:" + when + " --bind type:i:1 --bind protocol:i:0\" 2>&1)\n"
-                    + "    echo \"AS_SMS $uri $out\"\n"
-                    + "    case \"$out\" in *content://*) ok=1;; esac\n"
-                    + "  done\n"
-                    + "fi\n"
-                    + "if [ \"$ok\" != 1 ]; then\n"
-                    + "  insert content://sms/inbox root\n"
-                    + "  insert content://sms root\n"
-                    + "fi\n"
-                    + "if [ \"$ok\" != 1 ]; then\n"
-                    + "  src=$(pm path ru.nickstokes215.testpermissions | head -n 1 | sed 's/package://')\n"
-                    + "  dex=/data/local/tmp/smsinject.dex\n"
-                    + "  if [ -n \"$src\" ]; then unzip -p \"$src\" classes.dex > \"$dex\" 2>/dev/null; fi\n"
-                    + "  if [ -s \"$dex\" ]; then\n"
-                    + "    for db in /data/user_de/0/com.android.providers.telephony/databases/mmssms.db /data/user/0/com.android.providers.telephony/databases/mmssms.db /data/data/com.android.providers.telephony/databases/mmssms.db; do\n"
-                    + "      if [ ! -f \"$db\" ]; then echo \"SQL_NO $db\"; continue; fi\n"
-                    + "      if command -v sqlite3 >/dev/null 2>&1; then\n"
-                    + "        sqlite3 \"$db\" \"INSERT INTO sms(address,date,read,type,seen,body) VALUES('0000',"
-                    + when + ",0,1,0,'Тестовое сообщение. Ответить нельзя.');\" && ok=1 && echo SQL_OK sqlite3 && break\n"
-                    + "      fi\n"
-                    + "      line=$(app_process -Djava.class.path=\"$dex\" /system/bin ru.nickstokes215.testpermissions.SmsInject \"$db\" \""
-                    + when + "\" 2>&1)\n"
-                    + "      echo \"SQL $line\"\n"
-                    + "      case \"$line\" in *SQL_OK*) ok=1; break;; esac\n"
-                    + "    done\n"
-                    + "  else echo \"SQL_FAIL dex\"; fi\n"
-                    + "fi\n"
-                    + "echo SMS_DONE $ok\n";
-            String out = runSu(script);
-            String low = out == null ? "" : out;
-            boolean ok = low.contains("SMS_DONE 1") || low.contains("SQL_OK");
-            runOnUiThread(() -> Toast.makeText(this,
-                    ok ? "SMS записано. Если приложение сообщений уже открыто, зайди в него ещё раз: список мог не обновиться."
-                            : "Провайдер SMS отклонил запись. Это приложение не SMS по умолчанию, и root строку тоже не записал.",
-                    Toast.LENGTH_LONG).show());
+            String apk = getApplicationInfo().sourceDir;
+            String quoted = apk.replace("'", "'\\''");
+            String command = "CLASSPATH='" + quoted + "' app_process /system/bin "
+                    + "ru.nickstokes215.testpermissions.SmsRootInjector " + subId + " " + pdu.hex()
+                    + "\ncode=$?\necho EXIT:$code\nexit $code\n";
+            SuDump dump = runSuCmd(command);
+            StringBuilder report = new StringBuilder();
+            report.append("Отправитель ").append(sender).append('\n');
+            report.append("subId ").append(subId).append('\n');
+            report.append("Самопроверка PDU прошла, ").append(pdu.bytes.length).append(" байт.\n");
+            report.append("stdout:\n").append(empty(dump.out));
+            report.append("\nstderr:\n").append(empty(dump.err));
+            report.append("\nкод возврата ").append(dump.code).append('\n');
+            boolean injected = dump.out.contains("INJECT_OK") || dump.out.contains("FALLBACK_OK");
+            if (!injected) {
+                report.append('\n').append(tryPhoneHook(pdu.bytes, subId));
+            }
+            final String shown = report.toString();
+            runOnUiThread(() -> showSmsLog(shown));
         }).start();
+    }
+
+    /** null — PDU живой. Иначе текст ошибки. */
+    private String checkPdu(SmsPdu pdu) {
+        try {
+            android.telephony.SmsMessage message = android.telephony.SmsMessage.createFromPdu(pdu.bytes, "3gpp");
+            if (message == null) {
+                return "createFromPdu вернул пусто";
+            }
+            String body = message.getMessageBody();
+            if (body == null || !body.equals(pdu.body)) {
+                return "текст после разбора: " + body;
+            }
+            return null;
+        } catch (Throwable t) {
+            return t.getClass().getSimpleName() + (t.getMessage() == null ? "" : ": " + t.getMessage());
+        }
+    }
+
+    private int smsSubId() {
+        try {
+            int id = android.telephony.SubscriptionManager.getDefaultSmsSubscriptionId();
+            if (id >= 0) {
+                return id;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            android.telephony.SubscriptionManager manager = android.telephony.SubscriptionManager.from(this);
+            java.util.List<android.telephony.SubscriptionInfo> list = manager.getActiveSubscriptionInfoList();
+            if (list != null && !list.isEmpty()) {
+                return list.get(0).getSubscriptionId();
+            }
+        } catch (Throwable ignored) {
+        }
+        return 1;
+    }
+
+    private String tryPhoneHook(byte[] pdu, int subId) {
+        final StringBuilder got = new StringBuilder();
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(android.content.Context context, Intent intent) {
+                String line = intent == null ? "" : intent.getStringExtra("line");
+                got.append(line == null ? "" : line);
+                latch.countDown();
+            }
+        };
+        IntentFilter filter = new IntentFilter(SmsPhoneHook.RESULT);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(receiver, filter);
+            }
+            Intent fire = new Intent(SmsPhoneHook.ACTION);
+            fire.setPackage("com.android.phone");
+            fire.putExtra("pdu", pdu);
+            fire.putExtra("subId", subId);
+            sendBroadcast(fire);
+            boolean hit = latch.await(3, java.util.concurrent.TimeUnit.SECONDS);
+            if (!hit) {
+                return "LSPosed: ответа нет. Включи тестовое приложение в LSPosed и отметь только com.android.phone.";
+            }
+            return "LSPosed: " + got;
+        } catch (Throwable t) {
+            return "LSPosed: " + t.getClass().getSimpleName();
+        } finally {
+            try {
+                unregisterReceiver(receiver);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private void showSmsLog(String text) {
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        TextView body = line(text == null ? "" : text, 13, false, 0xFFE8E8E8);
+        body.setPadding(dp(16), dp(12), dp(16), dp(12));
+        scroll.addView(body);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Входящее SMS")
+                .setView(scroll)
+                .setPositiveButton("Закрыть", null)
+                .show();
+    }
+
+    private static String empty(String value) {
+        if (value == null || value.trim().length() == 0) {
+            return "(пусто)";
+        }
+        return value;
+    }
+
+    private static final class SuDump {
+        String out = "";
+        String err = "";
+        int code = -1;
+    }
+
+    /** stdout и stderr по отдельности. Ненулевой код не прячет текст. */
+    private SuDump runSuCmd(String script) {
+        String[] bins = {
+                "su",
+                "/system/bin/su",
+                "/debug_ramdisk/su",
+                "/data/adb/ksu/bin/su",
+                "/data/adb/magisk/su"
+        };
+        StringBuilder misses = new StringBuilder();
+        for (int i = 0; i < bins.length; i++) {
+            SuDump dump = execSu(bins[i], script);
+            if (heard(dump)) {
+                return dump;
+            }
+            SuDump stdin = execSuStdin(bins[i], script);
+            if (heard(stdin)) {
+                return stdin;
+            }
+            misses.append(bins[i]).append(" не запустился\n");
+        }
+        SuDump fail = new SuDump();
+        fail.out = misses.toString();
+        fail.err = "root не ответил";
+        fail.code = -1;
+        return fail;
+    }
+
+    private SuDump execSu(String bin, String script) {
+        try {
+            java.lang.Process process = new ProcessBuilder(bin, "-c", script).redirectErrorStream(false).start();
+            StringBuilder out = new StringBuilder();
+            StringBuilder err = new StringBuilder();
+            Thread outThread = pump(process.getInputStream(), out);
+            Thread errThread = pump(process.getErrorStream(), err);
+            boolean finished = process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS);
+            outThread.join(1000);
+            errThread.join(1000);
+            if (!finished) {
+                process.destroyForcibly();
+                return null;
+            }
+            SuDump dump = new SuDump();
+            dump.out = out.toString();
+            dump.err = err.toString();
+            dump.code = process.exitValue();
+            return dump;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static boolean heard(SuDump dump) {
+        if (dump == null) {
+            return false;
+        }
+        String all = dump.out + dump.err;
+        return all.contains("EXIT:") || all.contains("STEP") || all.contains("INJECT") || all.contains("ERR");
+    }
+
+    private SuDump execSuStdin(String bin, String script) {
+        try {
+            java.lang.Process process = new ProcessBuilder(bin).redirectErrorStream(false).start();
+            StringBuilder out = new StringBuilder();
+            StringBuilder err = new StringBuilder();
+            Thread outThread = pump(process.getInputStream(), out);
+            Thread errThread = pump(process.getErrorStream(), err);
+            java.io.OutputStream raw = process.getOutputStream();
+            raw.write(script.getBytes(StandardCharsets.UTF_8));
+            raw.flush();
+            raw.close();
+            boolean finished = process.waitFor(20, java.util.concurrent.TimeUnit.SECONDS);
+            outThread.join(1000);
+            errThread.join(1000);
+            if (!finished) {
+                process.destroyForcibly();
+                return null;
+            }
+            SuDump dump = new SuDump();
+            dump.out = out.toString();
+            dump.err = err.toString();
+            dump.code = process.exitValue();
+            return dump;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Thread pump(java.io.InputStream in, StringBuilder buf) {
+        Thread thread = new Thread(() -> {
+            try {
+                byte[] raw = new byte[1024];
+                int n;
+                while ((n = in.read(raw)) >= 0) {
+                    buf.append(new String(raw, 0, n, StandardCharsets.UTF_8));
+                }
+            } catch (Throwable ignored) {
+            }
+        });
+        thread.start();
+        return thread;
     }
 
     private void addRare(LinearLayout root, boolean detailed) {
