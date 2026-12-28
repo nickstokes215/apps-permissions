@@ -149,6 +149,7 @@ public final class GrantActivity extends Activity {
     private BaseAdapter adapter;
     private TextView term;
     private ScrollView termScroll;
+    private TextView termHead;
     private final StringBuilder termLog = new StringBuilder();
     private boolean granting;
     private final ArrayList<String> pendingDrop = new ArrayList<String>();
@@ -277,8 +278,8 @@ public final class GrantActivity extends Activity {
             whichLp.topMargin = dp(4);
             whichLp.bottomMargin = dp(4);
             controls.addView(which, whichLp);
+            controls.addView(opt(getString(R.string.opt_links), getString(R.string.hint_links), "opt_links"));
         }
-        controls.addView(opt(getString(R.string.opt_links), getString(R.string.hint_links), "opt_links"));
 
         FrameLayout searchBox = new FrameLayout(this);
         GradientDrawable searchBg = new GradientDrawable();
@@ -393,6 +394,9 @@ public final class GrantActivity extends Activity {
                         picked.remove(row.pkg);
                     }
                     save();
+                    if (on("grant_pin")) {
+                        notifyDataSetChanged();
+                    }
                 });
                 box.setMinWidth(dp(32));
                 box.setMinimumWidth(dp(32));
@@ -407,7 +411,7 @@ public final class GrantActivity extends Activity {
                 if (row.system) {
                     pkgLine = pkgLine + "  • система";
                 }
-                if (previously.contains(row.pkg)) {
+                if (previously.contains(row.pkg) && on("grant_keep_prev")) {
                     pkgLine = pkgLine + "  • ранее";
                 }
                 TextView pkg = text(pkgLine, 12, false, row.system ? Color.parseColor("#8EA0C0") : Look.muted);
@@ -434,9 +438,19 @@ public final class GrantActivity extends Activity {
         pickedView.setGravity(android.view.Gravity.CENTER);
         pickedView.setPadding(0, dp(10), 0, dp(4));
         controls.addView(pickedView);
+        controls.addView(opt(getString(R.string.pin_checked), getString(R.string.hint_pin), "grant_pin"));
+        controls.addView(opt(getString(R.string.keep_prev), getString(R.string.hint_prev), "grant_keep_prev"));
+        Button resetPrev = quiet(getString(R.string.reset_prev));
+        resetPrev.setOnClickListener(v -> {
+            previously.clear();
+            TargetStore.put(this, "grant_previously", "");
+            show();
+            Toast.makeText(this, "Отметка «ранее» снята", Toast.LENGTH_SHORT).show();
+        });
+        controls.addView(resetPrev);
         int listH = wide
-                ? Math.max(dp(360), (int) (getResources().getDisplayMetrics().heightPixels * 0.46f))
-                : Math.max(dp(220), (int) (getResources().getDisplayMetrics().heightPixels * 0.34f));
+                ? Math.max(dp(720), (int) (getResources().getDisplayMetrics().heightPixels * 0.72f))
+                : Math.max(dp(440), (int) (getResources().getDisplayMetrics().heightPixels * 0.62f));
         controls.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listH));
         rollOwn(list);
 
@@ -509,11 +523,10 @@ public final class GrantActivity extends Activity {
         diag.setPadding(0, dp(8), 0, dp(4));
         box.addView(diag);
         box.addView(opt(getString(R.string.opt_logfile), getString(R.string.hint_logfile), "opt_logfile"));
-        TextView fileHint = text(getString(R.string.log_saved_hint), 12, false, Look.muted);
-        fileHint.setPadding(0, 0, 0, dp(6));
-        box.addView(fileHint);
         TextView termTitle = text(getString(R.string.terminal_title), 16, true, Look.text);
+        termTitle.setGravity(android.view.Gravity.CENTER);
         termTitle.setTextColor(Color.parseColor("#E7F2FF"));
+        termHead = termTitle;
         termTitle.setPadding(0, dp(8), 0, dp(4));
         box.addView(termTitle);
         term = new TextView(this);
@@ -526,7 +539,7 @@ public final class GrantActivity extends Activity {
         termScroll.setPadding(dp(8), dp(8), dp(8), dp(8));
         termScroll.addView(term);
         LinearLayout.LayoutParams termLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(200));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(300));
         box.addView(termScroll, termLp);
         rollOwn(termScroll);
         actionCard(box, getString(R.string.copy_log), getString(R.string.cap_copy), () -> {
@@ -538,10 +551,17 @@ public final class GrantActivity extends Activity {
             }
         });
         actionCard(box, getString(R.string.clear_log), getString(R.string.cap_clear), () -> {
-            termLog.setLength(0);
-            if (term != null) {
-                term.setText("Ждёт команду.\n");
-            }
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Очистить лог?")
+                    .setMessage("Чёрное окно сотрётся. Файл на диске, если запись в файл включена, останется.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Очистить", (dialog, which) -> {
+                        termLog.setLength(0);
+                        if (term != null) {
+                            term.setText("Ждёт команду.\n");
+                        }
+                    })
+                    .show();
         });
         actionCard(box, getString(R.string.battery_snapshot), getString(R.string.cap_battery_snapshot), () -> probe(0));
         actionCard(box, getString(R.string.what_changed), getString(R.string.cap_battery_diff), () -> probe(1));
@@ -575,6 +595,10 @@ public final class GrantActivity extends Activity {
         divLp.topMargin = dp(12);
         divLp.bottomMargin = dp(8);
         box.addView(divider, divLp);
+        TextView aboutHead = text(getString(R.string.about_title), 16, true, Look.text);
+        aboutHead.setGravity(android.view.Gravity.CENTER);
+        aboutHead.setPadding(0, dp(4), 0, dp(4));
+        box.addView(aboutHead);
         TextView about = text(getString(R.string.app_name) + " • " + BuildConfig.VERSION_NAME, 13, false, Look.muted);
         about.setGravity(android.view.Gravity.CENTER);
         about.setPadding(0, dp(4), 0, dp(2));
@@ -621,10 +645,10 @@ public final class GrantActivity extends Activity {
             public boolean onTouch(View v, MotionEvent event) {
                 if (event.getAction() == MotionEvent.ACTION_DOWN) {
                     downY = event.getY();
-                    boolean right = v instanceof ListView && event.getX() > v.getWidth() * 0.42f;
+                    boolean right = v instanceof ListView && event.getX() > v.getWidth() * 0.70f;
                     v.getParent().requestDisallowInterceptTouchEvent(!right);
                 } else if (event.getAction() == MotionEvent.ACTION_MOVE) {
-                    boolean right = v instanceof ListView && event.getX() > v.getWidth() * 0.42f;
+                    boolean right = v instanceof ListView && event.getX() > v.getWidth() * 0.70f;
                     if (right && page instanceof ScrollView) {
                         float dy = downY - event.getY();
                         downY = event.getY();
@@ -691,6 +715,16 @@ public final class GrantActivity extends Activity {
                 continue;
             }
             out.add(row);
+        }
+        if (on("grant_pin")) {
+            java.util.Collections.sort(out, (a, b) -> {
+                boolean ap = picked.contains(a.pkg);
+                boolean bp = picked.contains(b.pkg);
+                if (ap != bp) {
+                    return ap ? -1 : 1;
+                }
+                return a.label.compareToIgnoreCase(b.label);
+            });
         }
         return out;
     }
@@ -1031,12 +1065,17 @@ public final class GrantActivity extends Activity {
                         save();
                     }
                     previously.addAll(frozen);
-                    StringBuilder sb = new StringBuilder();
-                    for (String s : previously) {
-                        if (sb.length() > 0) sb.append(",");
-                        sb.append(s);
+                    if (on("grant_keep_prev")) {
+                        StringBuilder sb = new StringBuilder();
+                        for (String s : previously) {
+                            if (sb.length() > 0) sb.append(",");
+                            sb.append(s);
+                        }
+                        TargetStore.put(this, "grant_previously", sb.toString());
+                    } else {
+                        previously.clear();
+                        TargetStore.put(this, "grant_previously", "");
                     }
-                    TargetStore.put(this, "grant_previously", sb.toString());
                     show();
                 }
                 showSummary();
@@ -1406,6 +1445,33 @@ public final class GrantActivity extends Activity {
                         .append("\"' '<p pkg=\"").append(pkg).append("\" isClick=\"true\" />' '</freeze>'\n");
                 out.append("echo \"OXYGEN число 9 ставлю только если пакета в power_consum_opt_status ещё нет. Чужое число не меняю.\"\n");
             }
+            out.append("echo \"+ android15 ").append(pkg).append("\"\n");
+            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
+            out.append("runtry cmd app_hibernation set-state --user 0 ").append(pkg).append(" false\n");
+            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" PROJECT_MEDIA allow\n");
+            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" ACCESS_RESTRICTED_SETTINGS allow\n");
+            out.append("runtry pm grant --user 0 ").append(pkg).append(" android.permission.USE_FULL_SCREEN_INTENT\n");
+            out.append("runtry pm grant --user 0 ").append(pkg).append(" android.permission.TURN_SCREEN_ON\n");
+            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" USE_FULL_SCREEN_INTENT allow\n");
+            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" TURN_SCREEN_ON allow\n");
+            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" SCHEDULE_EXACT_ALARM allow\n");
+            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" MANAGE_MEDIA allow\n");
+            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" PICTURE_IN_PICTURE allow\n");
+            out.append("runtry pm set-app-links --user 0 ").append(pkg).append(" always\n");
+            out.append("runtry pm set-app-links-allowed --user 0 --package ").append(pkg).append(" true\n");
+            out.append("uid15=$(cmd package list packages -U --user 0 ").append(pkg)
+                    .append(" | sed -n 's/.*uid://p' | tr -d '[:space:]')\n");
+            out.append("if [ -n \"$uid15\" ]; then runtry cmd netpolicy add restrict-background-whitelist \"$uid15\"; fi\n");
+            out.append("runtry content call --uri content://com.oplus.safecenter.provider.permission --method setStartupState --extra pkg:s:")
+                    .append(pkg).append(" --extra state:i:1\n");
+            out.append("runtry content call --uri content://com.oplus.safecenter.provider.permission --method setAssociatedStartState --extra pkg:s:")
+                    .append(pkg).append(" --extra state:i:1\n");
+            out.append("runtry content call --uri content://com.oplus.safecenter.provider.permission --method setLockScreenState --extra pkg:s:")
+                    .append(pkg).append(" --extra state:i:1\n");
+            out.append("echo \"CHECK android15 ").append(pkg)
+                    .append(" $(cmd appops get --user 0 ").append(pkg)
+                    .append(" PROJECT_MEDIA 2>&1 | tr '\\n' ' ')\"\n");
+            out.append("echo \"NOTE автозапуск и экран блокировки Oxygen идут через службу safecenter. Если службы нет, в логе будет отказ этой строки, appops при этом уже выставлены.\"\n");
         }
         if (battery) {
             out.append("if [ \"$oplusreload\" = 1 ]; then\n");
@@ -1675,6 +1741,9 @@ public final class GrantActivity extends Activity {
 
     /** Пустая запись в настройках значит «включено», как и отсутствие ключа. Полный доступ не трогает только файл лога. */
     private boolean on(String key) {
+        if ("grant_pin".equals(key)) {
+            return "1".equals(TargetStore.get(this, key, "0"));
+        }
         if (fullMode() && !"opt_logfile".equals(key)
                 && (key.startsWith("opt_") || BATTERY.equals(key))) {
             return true;
@@ -1914,7 +1983,7 @@ public final class GrantActivity extends Activity {
         if (page == null || termScroll == null) {
             return;
         }
-        page.post(() -> page.smoothScrollTo(0, Math.max(0, topInPage(termScroll) - dp(8))));
+        page.post(() -> page.smoothScrollTo(0, Math.max(0, topInPage(termHead != null ? termHead : termScroll) - dp(48))));
     }
 
     /** На телефоне список ужимается так, чтобы снизу было видно слово «Диагностика». */
@@ -1934,8 +2003,8 @@ public final class GrantActivity extends Activity {
         }
         int chrome = diagY - listY - listH;
         int desired = viewport - dp(72) - listY - chrome;
-        if (desired < dp(180)) {
-            desired = dp(180);
+        if (desired < dp(360)) {
+            desired = dp(360);
         }
         ViewGroup.LayoutParams lp = list.getLayoutParams();
         if (Math.abs(lp.height - desired) > dp(8)) {

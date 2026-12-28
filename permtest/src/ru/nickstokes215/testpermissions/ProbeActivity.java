@@ -49,7 +49,7 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.13. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
+ * Версия 1.14. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
  * Уже включённый VPN этот экран сам не гасит.
  * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
@@ -85,8 +85,8 @@ public final class ProbeActivity extends Activity {
         root.addView(title);
         boolean detailed = detailed();
         TextView lead = line(detailed
-                ? "Пакет ru.nickstokes215.testpermissions, версия 1.13. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
-                : "Пакет ru.nickstokes215.testpermissions, версия 1.13. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
+                ? "Пакет ru.nickstokes215.testpermissions, версия 1.14. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
+                : "Пакет ru.nickstokes215.testpermissions, версия 1.14. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
                 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
@@ -115,7 +115,7 @@ public final class ProbeActivity extends Activity {
         LinearLayout extra2 = new LinearLayout(this);
         extra2.setOrientation(LinearLayout.HORIZONTAL);
         extra2.setPadding(0, dp(8), 0, 0);
-        Button snap = button("Снимок устройства (не экран)");
+        Button snap = button("Снимок устройства");
         snap.setOnClickListener(v -> askSnapshot());
         Button screens = button("Экраны прав");
         screens.setOnClickListener(v -> openScreens());
@@ -1202,7 +1202,7 @@ public final class ProbeActivity extends Activity {
                     conn = (java.net.HttpURLConnection) new java.net.URL(urls[i]).openConnection();
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(20000);
-                    conn.setRequestProperty("User-Agent", "TestPermissions/1.13");
+                    conn.setRequestProperty("User-Agent", "TestPermissions/1.14");
                     java.io.InputStream in = conn.getInputStream();
                     byte[] buf = new byte[16384];
                     long bytes = 0;
@@ -1373,16 +1373,6 @@ public final class ProbeActivity extends Activity {
         openFirst(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
     }
 
-    private void askProjection() {
-        try {
-            android.media.projection.MediaProjectionManager mgr =
-                    (android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
-            startActivityForResult(mgr.createScreenCaptureIntent(), 42);
-        } catch (Throwable t) {
-            Toast.makeText(this, "Диалог записи экрана не открылся", Toast.LENGTH_SHORT).show();
-        }
-    }
-
     private void askSmsRole() {
         if (Build.VERSION.SDK_INT < 29) {
             Toast.makeText(this, "Роли приложений есть с Android 10", Toast.LENGTH_SHORT).show();
@@ -1447,6 +1437,23 @@ public final class ProbeActivity extends Activity {
                 Toast.makeText(this, "Диалог записи экрана прошёл. Запись сразу остановлена, файл не пишется.", Toast.LENGTH_LONG).show();
             } else {
                 Toast.makeText(this, "Запись экрана отклонена", Toast.LENGTH_SHORT).show();
+            }
+        }
+        if (requestCode == 91) {
+            long waited = android.os.SystemClock.elapsedRealtime() - captureAt;
+            if (resultCode != RESULT_OK || data == null) {
+                Toast.makeText(this, "Захват не прошёл: система показала отказ или диалог закрыт.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            Intent svc = new Intent(this, CaptureProbeService.class);
+            svc.putExtra("code", resultCode);
+            svc.putExtra("data", data);
+            svc.putExtra("fast", waited < 900L);
+            svc.putExtra("op", captureOp == null ? "" : captureOp);
+            try {
+                startForegroundService(svc);
+            } catch (Throwable t) {
+                Toast.makeText(this, "Служба захвата не запустилась.", Toast.LENGTH_LONG).show();
             }
         }
         if (requestCode == 43) {
@@ -1739,7 +1746,7 @@ public final class ProbeActivity extends Activity {
                 body.setPadding(dp(16), dp(12), dp(16), dp(12));
                 scroll.addView(body);
                 new android.app.AlertDialog.Builder(this)
-                        .setTitle("Снимок устройства, не экран")
+                        .setTitle("Снимок устройства")
                         .setView(scroll)
                         .setPositiveButton("Закрыть", null)
                         .show();
@@ -1777,7 +1784,7 @@ public final class ProbeActivity extends Activity {
     }
 
     private void addCalls(LinearLayout root, boolean detailed) {
-        root.addView(head("Пропущенный и SMS"));
+        root.addView(head("Пропущенный вызов и SMS-сообщение"));
         if (detailed) {
             root.addView(line("Абонент «Тестовый звонок», номер 0000. Уведомление от этого пакета не ставится: в шторке должно быть написано «Телефон», не «Тестовое приложение». Строка пишется в журнал, затем root шлёт явный запрос приложению Телефон и системной службе. Если наборщик запрос не принял, запись в журнале есть, а значка в шторке нет. SMS сначала пишется от имени приложения SMS по умолчанию. Если провайдер отказал, строка и цепочка диалога пишутся в базу mmssms.db. Успех не объявляется, пока запись не принята. Имитация звонка — картинка и мелодия. «Ответить» и «Отклонить» только закрывают картинку, вызова нет.", 14, false, 0xFFB5B5B5));
         }
@@ -1786,6 +1793,7 @@ public final class ProbeActivity extends Activity {
         root.addView(requestButton("SMS сразу", v -> writeSms(0)));
         root.addView(requestButton("SMS через 5 с", v -> writeSms(5)));
         root.addView(requestButton("Имитация звонка", v -> fakeRing()));
+        root.addView(requestButton("Трансляция экрана через 5 с", v -> askProjection()));
     }
 
     private void writeMissed(int delaySec) {
@@ -1896,8 +1904,12 @@ public final class ProbeActivity extends Activity {
                     + "  dex=/data/local/tmp/smsinject.dex\n"
                     + "  if [ -n \"$src\" ]; then unzip -p \"$src\" classes.dex > \"$dex\" 2>/dev/null; fi\n"
                     + "  if [ -s \"$dex\" ]; then\n"
-                    + "    for db in /data/user/0/com.android.providers.telephony/databases/mmssms.db /data/data/com.android.providers.telephony/databases/mmssms.db; do\n"
+                    + "    for db in /data/user_de/0/com.android.providers.telephony/databases/mmssms.db /data/user/0/com.android.providers.telephony/databases/mmssms.db /data/data/com.android.providers.telephony/databases/mmssms.db; do\n"
                     + "      if [ ! -f \"$db\" ]; then echo \"SQL_NO $db\"; continue; fi\n"
+                    + "      if command -v sqlite3 >/dev/null 2>&1; then\n"
+                    + "        sqlite3 \"$db\" \"INSERT INTO sms(address,date,read,type,seen,body) VALUES('0000',"
+                    + when + ",0,1,0,'Тестовое сообщение. Ответить нельзя.');\" && ok=1 && echo SQL_OK sqlite3 && break\n"
+                    + "      fi\n"
                     + "      line=$(app_process -Djava.class.path=\"$dex\" /system/bin ru.nickstokes215.testpermissions.SmsInject \"$db\" \""
                     + when + "\" 2>&1)\n"
                     + "      echo \"SQL $line\"\n"
@@ -1918,6 +1930,7 @@ public final class ProbeActivity extends Activity {
 
     private void addRare(LinearLayout root, boolean detailed) {
         root.addView(head("Редкие и специальный доступ"));
+        root.addView(requestButton("Здоровье и спорт", v -> askHealth()));
         if (detailed) {
             root.addView(line("Чужое право система показывает в диалоге, только если на телефоне стоит приложение-владелец. Иначе тост честно скажет, что владельца нет, и в списке проверок будет «владелец не установлен», а не «нет проверки». Специальный доступ открывает системный экран, не диалог «разрешить». Зелёное в списке — система уже записала это право. Красное — отказ. Серое «подпись» обычному пакету не хранится.", 14, false, 0xFFB5B5B5));
         }
@@ -1981,6 +1994,48 @@ public final class ProbeActivity extends Activity {
         }
     }
 
+    private long captureAt;
+    private String captureOp = "";
+
+    private void askHealth() {
+        try {
+            requestPermissions(new String[] {
+                    "android.permission.ACTIVITY_RECOGNITION",
+                    "android.permission.health.READ_STEPS",
+                    "android.permission.health.READ_HEART_RATE",
+                    "android.permission.health.READ_EXERCISE"
+            }, 78);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Запрос здоровья не открылся. На части прошивок его показывает только Health Connect.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void askProjection() {
+        Toast.makeText(this, "Через 5 секунд запрос захвата всего экрана. Можно свернуть.", Toast.LENGTH_LONG).show();
+        new Thread(() -> {
+            String out = runSu("cmd appops get --user 0 " + getPackageName() + " PROJECT_MEDIA 2>&1");
+            captureOp = out == null ? "" : out;
+        }).start();
+        handler.postDelayed(this::launchProjection, 5000L);
+    }
+
+    private void launchProjection() {
+        try {
+            android.media.projection.MediaProjectionManager mgr =
+                    (android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+            Intent intent;
+            try {
+                intent = mgr.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay());
+            } catch (Throwable ignored) {
+                intent = mgr.createScreenCaptureIntent();
+            }
+            captureAt = android.os.SystemClock.elapsedRealtime();
+            startActivityForResult(intent, 91);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Запрос захвата не открылся.", Toast.LENGTH_LONG).show();
+        }
+    }
+
     private android.media.Ringtone fakeTone;
 
     private void fakeRing() {
@@ -2018,9 +2073,10 @@ public final class ProbeActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(android.view.Gravity.CENTER);
-        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        gap.topMargin = dp(48);
-        actions.setLayoutParams(gap);
+        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        actionsLp.topMargin = dp(48);
+        actions.setLayoutParams(actionsLp);
         actions.addView(roundAction("Отклонить", 0xFFEA4335, dialog), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         actions.addView(roundAction("Ответить", 0xFF34A853, dialog), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         box.addView(actions);

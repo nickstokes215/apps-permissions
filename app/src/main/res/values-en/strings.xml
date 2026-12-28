@@ -50,7 +50,7 @@
     <string name="hint_access">Enables the accessibility service this package declared. Other services are not switched.</string>
     <string name="hint_vpn">Sets ACTIVATE_VPN so the system treats VPN consent as already given. It does not start a tunnel and does not drop a VPN that is already up.</string>
     <string name="hint_admin">Activates the device admin this package declared. It does not activate anyone else’s admin.</string>
-    <string name="hint_logfile">Appends the terminal to /sdcard/Backup/AppsPermissions.log. Clearing the window does not delete the file.</string>
+    <string name="hint_logfile">Appends the terminal to /sdcard/Backup/AppsPermissions.log, and clearing the window leaves that file so the last pass can be compared with the next.</string>
     <string name="opt_runtime">Runtime permissions</string>
     <string name="opt_special">Special access</string>
     <string name="opt_battery">Disable battery optimization</string>
@@ -90,5 +90,10 @@
     <string name="cap_copy">Puts the whole black window into the clipboard. The file on disk stays.</string>
     <string name="cap_clear">Clears only this window. The log file, if enabled, stays.</string>
     <string name="cap_props">Read only: model, build, fingerprint and peak refresh rate. Changes nothing.</string>
-    <string name="log_saved_hint">The log is appended to /sdcard/Backup/AppsPermissions.log. Clearing the window does not delete the file.</string>
+    <string name="log_saved_hint">The log is appended to /sdcard/Backup/AppsPermissions.log and clearing the window does not delete the file.</string>
+    <string name="pin_checked">Checked apps first</string>
+    <string name="hint_pin">Packages with a tick move to the top of the list.</string>
+    <string name="keep_prev">Remember earlier grants</string>
+    <string name="hint_prev">The “earlier” mark means this package was granted from the module before. Off — the mark is neither saved nor shown.</string>
+    <string name="reset_prev">Clear the earlier mark</string>
 </resources>
