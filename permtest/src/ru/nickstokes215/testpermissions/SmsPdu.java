@@ -14,12 +14,14 @@ public final class SmsPdu {
     public final String sender;
     public final String body;
     public final boolean alphanumeric;
+    public final String kind;
 
-    private SmsPdu(byte[] bytes, String sender, String body, boolean alphanumeric) {
+    private SmsPdu(byte[] bytes, String sender, String body, boolean alphanumeric, String kind) {
         this.bytes = bytes;
         this.sender = sender;
         this.body = body;
         this.alphanumeric = alphanumeric;
+        this.kind = kind;
     }
 
     public static SmsPdu deliver(String sender, String text) {
@@ -32,21 +34,35 @@ public final class SmsPdu {
             body = body.substring(0, 70);
         }
         boolean letters = false;
-        String digits = raw;
-        if (digits.startsWith("+")) {
-            digits = digits.substring(1);
-        }
-        for (int i = 0; i < raw.length(); i++) {
-            char ch = raw.charAt(i);
-            if (ch == '+' && i == 0) {
-                continue;
-            }
+        String shown = raw;
+        boolean plus = raw.startsWith("+");
+        String rest = plus ? raw.substring(1) : raw;
+        boolean digits = rest.length() > 0;
+        for (int i = 0; i < rest.length(); i++) {
+            char ch = rest.charAt(i);
             if (ch < '0' || ch > '9') {
-                letters = true;
+                digits = false;
                 break;
             }
         }
-        byte[] address = letters ? alpha(raw) : number(raw.startsWith("+"), digits);
+        byte[] address;
+        String kind;
+        if (plus && !digits) {
+            throw new IllegalArgumentException("плюс только перед цифрами");
+        }
+        if (digits) {
+            address = number(plus, rest);
+            kind = plus ? "международный" : "национальный";
+            shown = plus ? "+" + rest : rest;
+        } else {
+            letters = true;
+            if (raw.length() > 11) {
+                raw = raw.substring(0, 11);
+            }
+            address = alpha(raw);
+            kind = "буквенный";
+            shown = raw;
+        }
         byte[] encoded = body.getBytes(StandardCharsets.UTF_16BE);
         byte[] pdu = new byte[1 + 1 + address.length + 1 + 1 + 7 + 1 + encoded.length];
         int at = 0;
@@ -61,7 +77,7 @@ public final class SmsPdu {
         at += stamp.length;
         pdu[at++] = (byte) encoded.length;
         System.arraycopy(encoded, 0, pdu, at, encoded.length);
-        return new SmsPdu(pdu, raw, body, letters);
+        return new SmsPdu(pdu, shown, body, letters, kind);
     }
 
     public String hex() {

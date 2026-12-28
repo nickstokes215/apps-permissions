@@ -14,9 +14,7 @@ import android.app.NotificationManager;
 import android.app.admin.DevicePolicyManager;
 import android.app.usage.UsageStatsManager;
 import android.content.ComponentName;
-import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PermissionInfo;
@@ -51,7 +49,7 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.15. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
+ * Версия 1.16. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
  * Уже включённый VPN этот экран сам не гасит.
  * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
@@ -72,6 +70,9 @@ public final class ProbeActivity extends Activity {
     private EditText noteBody;
     private EditText noteDelay;
     private EditText toastBody;
+    private EditText callNumber;
+    private EditText smsNumber;
+    private EditText smsBody;
     private final ArrayList<String> rootLines = new ArrayList<String>();
     private final ArrayList<Integer> rootColors = new ArrayList<Integer>();
 
@@ -87,8 +88,8 @@ public final class ProbeActivity extends Activity {
         root.addView(title);
         boolean detailed = detailed();
         TextView lead = line(detailed
-                ? "Пакет ru.nickstokes215.testpermissions, версия 1.15. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
-                : "Пакет ru.nickstokes215.testpermissions, версия 1.15. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
+                ? "Пакет ru.nickstokes215.testpermissions, версия 1.16. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
+                : "Пакет ru.nickstokes215.testpermissions, версия 1.16. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
                 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
@@ -1204,7 +1205,7 @@ public final class ProbeActivity extends Activity {
                     conn = (java.net.HttpURLConnection) new java.net.URL(urls[i]).openConnection();
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(20000);
-                    conn.setRequestProperty("User-Agent", "TestPermissions/1.15");
+                    conn.setRequestProperty("User-Agent", "TestPermissions/1.16");
                     java.io.InputStream in = conn.getInputStream();
                     byte[] buf = new byte[16384];
                     long bytes = 0;
@@ -1425,6 +1426,10 @@ public final class ProbeActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 81 || requestCode == 82) {
+            takeContact(requestCode, resultCode, data);
+            return;
+        }
         if (requestCode == 42) {
             if (resultCode == RESULT_OK && data != null) {
                 try {
@@ -1786,12 +1791,25 @@ public final class ProbeActivity extends Activity {
     }
 
     private void addCalls(LinearLayout root, boolean detailed) {
+        android.content.SharedPreferences prefs = getSharedPreferences("probe", MODE_PRIVATE);
         root.addView(head("Пропущенный вызов и SMS-сообщение"));
         if (detailed) {
-            root.addView(line("Абонент «Тестовый звонок», номер 0000. Уведомление от этого пакета не ставится: в шторке должно быть написано «Телефон», не «Тестовое приложение». Строка пишется в журнал, затем root шлёт явный запрос приложению Телефон и системной службе. Если наборщик запрос не принял, запись в журнале есть, а значка в шторке нет. SMS собирается как настоящий входящий PDU и отдаётся системной службе isms от root. Вставка в ящик и am broadcast не используются: так Google Messages не показывает уведомление. Если isms недоступен, тот же процесс шлёт SMS_DELIVER самому приложению SMS. Окно покажет stdout, stderr и код возврата. Имитация звонка — картинка и мелодия. «Ответить» и «Отклонить» только закрывают картинку, вызова нет.", 14, false, 0xFFB5B5B5));
+            root.addView(line("Номер берётся из поля. Пустое поле возвращает запас: 00000 для звонка и 89990001122 для SMS. «Выбрать из контактов» открывает системный список и читает только тот номер, который ты указал. Отдельное право на всю книгу не запрашивается. Пропущенный пишется в журнал Телефона, затем root просит значок у самого Телефона. SMS собирается как входящий PDU и отдаётся службе isms от root. Плюс и цифры — международный номер, одни цифры — национальный, буквы — имя до 11 символов. Имитация звонка — картинка и мелодия. Красный и зелёный кружки только закрывают картинку, вызова нет.", 14, false, 0xFFB5B5B5));
         }
+        root.addView(line("Номер пропущенного", 15, true, 0xFFFFFFFF));
+        callNumber = field(prefOr(prefs, "call_number", "00000"), "00000");
+        callNumber.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        root.addView(callNumber);
+        root.addView(requestButton("Выбрать из контактов", v -> pickContact(81)));
         root.addView(requestButton("Пропущенный сразу", v -> writeMissed(0)));
         root.addView(requestButton("Пропущенный через 5 с", v -> writeMissed(5)));
+        root.addView(line("Номер SMS", 15, true, 0xFFFFFFFF));
+        smsNumber = field(prefOr(prefs, "sms_number", "89990001122"), "89990001122");
+        root.addView(smsNumber);
+        root.addView(requestButton("Выбрать из контактов", v -> pickContact(82)));
+        root.addView(line("Текст SMS", 15, true, 0xFFFFFFFF));
+        smsBody = field(prefOr(prefs, "sms_body", "Тестовое сообщение. Ответить нельзя."), "Тестовое сообщение. Ответить нельзя.");
+        root.addView(smsBody);
         root.addView(requestButton("SMS сразу", v -> writeSms(0)));
         root.addView(requestButton("SMS через 5 с", v -> writeSms(5)));
         root.addView(requestButton("Имитация звонка", v -> fakeRing()));
@@ -1799,15 +1817,20 @@ public final class ProbeActivity extends Activity {
     }
 
     private void writeMissed(int delaySec) {
+        final String number = takenCall();
         if (delaySec > 0) {
-            Toast.makeText(this, "Пропущенный через " + delaySec + " с. Не закрывай приложение.", Toast.LENGTH_LONG).show();
-            handler.postDelayed(() -> writeMissed(0), delaySec * 1000L);
+            Toast.makeText(this, "Пропущенный через " + delaySec + " с, номер " + number + ". Не закрывай приложение.", Toast.LENGTH_LONG).show();
+            handler.postDelayed(() -> deliverMissed(number), delaySec * 1000L);
             return;
         }
+        deliverMissed(number);
+    }
+
+    private void deliverMissed(String number) {
         boolean local = false;
         try {
             android.content.ContentValues values = new android.content.ContentValues();
-            values.put("number", "0000");
+            values.put("number", number);
             values.put("type", 3);
             values.put("date", System.currentTimeMillis());
             values.put("new", 1);
@@ -1819,22 +1842,25 @@ public final class ProbeActivity extends Activity {
         }
         final boolean wrote = local;
         final long when = System.currentTimeMillis();
+        final String quoted = shQuote(number);
         new Thread(() -> {
             String script = "set +e\n"
-                    + (wrote ? "echo CALL_LOCAL\n" : "out=$(content insert --uri content://call_log/calls --bind number:s:0000 --bind type:i:3 --bind date:l:"
+                    + "num=" + quoted + "\n"
+                    + (wrote ? "echo CALL_LOCAL\n" : "out=$(content insert --uri content://call_log/calls --bind number:s:\"$num\" --bind type:i:3 --bind date:l:"
                     + when + " --bind new:i:1 --bind duration:i:0 --bind name:s:Тестовый_звонок 2>&1); echo \"CALL $out\"\n")
                     + "dialer=$(cmd role get-role-holders android.app.role.DIALER 2>/dev/null | tr -d '[:space:]')\n"
                     + "echo \"DIALER $dialer\"\n"
+                    + "echo \"NUMBER $num\"\n"
                     + "send() {\n"
                     + "  am broadcast --user 0 -a android.telecom.action.SHOW_MISSED_CALLS_NOTIFICATION -p \"$1\" "
-                    + "--ei android.telecom.extra.NOTIFICATION_COUNT 1 --es android.telecom.extra.NOTIFICATION_PHONE_NUMBER 0000 >/dev/null 2>&1\n"
+                    + "--ei android.telecom.extra.NOTIFICATION_COUNT 1 --es android.telecom.extra.NOTIFICATION_PHONE_NUMBER \"$num\" >/dev/null 2>&1\n"
                     + "  echo \"BCAST $1 $?\"\n"
                     + "}\n"
                     + "if [ -n \"$dialer\" ]; then send \"$dialer\"; fi\n"
                     + "for p in com.google.android.dialer com.android.dialer com.oplus.dialer com.android.contacts com.google.android.contacts com.android.incallui com.android.server.telecom; do\n"
                     + "  send \"$p\"\n"
                     + "done\n"
-                    + "if [ -n \"$dialer\" ]; then su 1000 -c \"am broadcast --user 0 -a android.telecom.action.SHOW_MISSED_CALLS_NOTIFICATION -p $dialer --ei android.telecom.extra.NOTIFICATION_COUNT 1 --es android.telecom.extra.NOTIFICATION_PHONE_NUMBER 0000\" >/dev/null 2>&1; echo BCAST_SYSTEM; fi\n"
+                    + "if [ -n \"$dialer\" ]; then su 1000 -c \"am broadcast --user 0 -a android.telecom.action.SHOW_MISSED_CALLS_NOTIFICATION -p $dialer --ei android.telecom.extra.NOTIFICATION_COUNT 1 --es android.telecom.extra.NOTIFICATION_PHONE_NUMBER \\\"$num\\\"\" >/dev/null 2>&1; echo BCAST_SYSTEM; fi\n"
                     + "echo CALL_BROADCAST\n";
             String out = runSu(script);
             String low = out == null ? "" : out.toLowerCase(java.util.Locale.ROOT);
@@ -1842,54 +1868,61 @@ public final class ProbeActivity extends Activity {
             boolean rejected = !inserted && (out == null || low.contains("exception") || low.contains("error") || low.contains("security"));
             runOnUiThread(() -> {
                 if (rejected) {
-                    Toast.makeText(this, "Журнал звонков не принял запись. Значок от этого приложения не ставился.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "Журнал звонков не принял запись " + number + ". Значок от этого приложения не ставился.", Toast.LENGTH_LONG).show();
                 } else {
-                    Toast.makeText(this, "Строка в журнале Телефона. Запрос значка ушёл самому Телефону, не этому приложению. Если наборщик его не принял, записи есть, значка в шторке нет.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "Строка " + number + " в журнале Телефона. Запрос значка ушёл самому Телефону.", Toast.LENGTH_LONG).show();
                 }
             });
         }).start();
     }
 
     private void writeSms(int delaySec) {
-        if (delaySec > 0) {
-            Toast.makeText(this, "SMS через " + delaySec + " с. Можно свернуть.", Toast.LENGTH_LONG).show();
-            handler.postDelayed(() -> writeSms(0), delaySec * 1000L);
-            return;
-        }
-        final String sender = "+79990001122";
-        final String text = "Тестовое сообщение. Ответить нельзя.";
+        final String sender = takenSmsSender();
+        final String text = takenSmsBody();
         final SmsPdu pdu;
         try {
             pdu = SmsPdu.deliver(sender, text);
         } catch (Throwable t) {
-            showSmsLog("PDU не собран.\n" + t.getMessage());
+            showSmsLog("Номер не подошёл, отправка отменена.\n" + (t.getMessage() == null ? "пустой номер" : t.getMessage()));
             return;
         }
         String parsed = checkPdu(pdu);
         if (parsed != null) {
-            showSmsLog("PDU не распарсился, отправка отменена.\n" + parsed + "\nhex " + pdu.hex());
+            showSmsLog("PDU не распарсился, отправка отменена.\n" + parsed + "\nномер " + pdu.sender + "\nhex " + pdu.hex());
             return;
         }
+        if (!sender.equals(pdu.sender)) {
+            smsNumber.setText(pdu.sender);
+            getSharedPreferences("probe", MODE_PRIVATE).edit().putString("sms_number", pdu.sender).apply();
+        }
+        if (text.length() > pdu.body.length()) {
+            Toast.makeText(this, "Текст длиннее 70 символов. В одно SMS уйдёт начало.", Toast.LENGTH_LONG).show();
+        }
+        if (delaySec > 0) {
+            Toast.makeText(this, "SMS через " + delaySec + " с, номер " + pdu.sender + ". Можно свернуть.", Toast.LENGTH_LONG).show();
+            handler.postDelayed(() -> injectSms(pdu), delaySec * 1000L);
+            return;
+        }
+        injectSms(pdu);
+    }
+
+    private void injectSms(SmsPdu pdu) {
         final int subId = smsSubId();
-        Toast.makeText(this, "SMS собирается, subId " + subId, Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "SMS собирается, " + pdu.kind + ", subId " + subId, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String apk = getApplicationInfo().sourceDir;
-            String quoted = apk.replace("'", "'\\''");
-            String command = "CLASSPATH='" + quoted + "' app_process /system/bin "
+            String command = "CLASSPATH=" + shQuote(apk) + " app_process /system/bin "
                     + "ru.nickstokes215.testpermissions.SmsRootInjector " + subId + " " + pdu.hex()
                     + "\ncode=$?\necho EXIT:$code\nexit $code\n";
             SuDump dump = runSuCmd(command);
             StringBuilder report = new StringBuilder();
-            report.append("Отправитель ").append(sender).append('\n');
+            report.append("Отправитель ").append(pdu.sender).append(" (").append(pdu.kind).append(")\n");
+            report.append("Текст ").append(pdu.body).append('\n');
             report.append("subId ").append(subId).append('\n');
             report.append("Самопроверка PDU прошла, ").append(pdu.bytes.length).append(" байт.\n");
             report.append("stdout:\n").append(empty(dump.out));
             report.append("\nstderr:\n").append(empty(dump.err));
             report.append("\nкод возврата ").append(dump.code).append('\n');
-            boolean injected = dump.out.contains("INJECT_OK") || dump.out.contains("FALLBACK_OK");
-            if (!injected) {
-                report.append('\n').append(tryPhoneHook(pdu.bytes, subId));
-            }
             final String shown = report.toString();
             runOnUiThread(() -> showSmsLog(shown));
         }).start();
@@ -1900,15 +1933,166 @@ public final class ProbeActivity extends Activity {
         try {
             android.telephony.SmsMessage message = android.telephony.SmsMessage.createFromPdu(pdu.bytes, "3gpp");
             if (message == null) {
-                return "createFromPdu вернул пусто";
+                return "номер или PDU не разобрались";
             }
             String body = message.getMessageBody();
             if (body == null || !body.equals(pdu.body)) {
                 return "текст после разбора: " + body;
             }
+            String from = message.getOriginatingAddress();
+            if (from == null) {
+                from = message.getDisplayOriginatingAddress();
+            }
+            if (from == null || from.length() == 0) {
+                return "номер после разбора пустой";
+            }
+            if (!sameSender(pdu, from)) {
+                return "номер после разбора: " + from;
+            }
             return null;
         } catch (Throwable t) {
             return t.getClass().getSimpleName() + (t.getMessage() == null ? "" : ": " + t.getMessage());
+        }
+    }
+
+    private static boolean sameSender(SmsPdu pdu, String from) {
+        if (pdu.alphanumeric) {
+            return pdu.sender.equals(from);
+        }
+        String want = pdu.sender.startsWith("+") ? pdu.sender.substring(1) : pdu.sender;
+        String got = from.startsWith("+") ? from.substring(1) : from;
+        return want.equals(got);
+    }
+
+    private static String prefOr(android.content.SharedPreferences prefs, String key, String fallback) {
+        String value = prefs.getString(key, fallback);
+        if (value == null || value.trim().length() == 0) {
+            return fallback;
+        }
+        return value;
+    }
+
+    private void remember(String key, String value) {
+        getSharedPreferences("probe", MODE_PRIVATE).edit().putString(key, value).apply();
+    }
+
+    private String takenCall() {
+        String raw = callNumber.getText() == null ? "" : callNumber.getText().toString();
+        String clean = digitsPlus(raw);
+        if (clean.length() == 0) {
+            clean = "00000";
+        }
+        callNumber.setText(clean);
+        remember("call_number", clean);
+        return clean;
+    }
+
+    private String takenSmsSender() {
+        String raw = smsNumber.getText() == null ? "" : smsNumber.getText().toString();
+        String clean = stripDecor(raw);
+        if (clean.length() == 0) {
+            clean = "89990001122";
+        }
+        smsNumber.setText(clean);
+        remember("sms_number", clean);
+        return clean;
+    }
+
+    private String takenSmsBody() {
+        String raw = smsBody.getText() == null ? "" : smsBody.getText().toString().trim();
+        if (raw.length() == 0) {
+            raw = "Тестовое сообщение. Ответить нельзя.";
+        }
+        smsBody.setText(raw);
+        remember("sms_body", raw);
+        return raw;
+    }
+
+    private String shownCall() {
+        if (callNumber == null || callNumber.getText() == null) {
+            return "00000";
+        }
+        String clean = digitsPlus(callNumber.getText().toString());
+        return clean.length() == 0 ? "00000" : clean;
+    }
+
+    /** Пробелы, скобки и дефисы убираются. Буквы остаются: это имя отправителя SMS. */
+    private static String stripDecor(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < raw.length(); i++) {
+            char ch = raw.charAt(i);
+            if (ch == ' ' || ch == '\u00a0' || ch == '(' || ch == ')' || ch == '-' || ch == '\u2014' || ch == '\u2013') {
+                continue;
+            }
+            out.append(ch);
+        }
+        return out.toString().trim();
+    }
+
+    /** Для звонка остаются цифры и плюс только в начале. */
+    private static String digitsPlus(String raw) {
+        String text = stripDecor(raw);
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch == '+' && out.length() == 0) {
+                out.append(ch);
+                continue;
+            }
+            if (ch >= '0' && ch <= '9') {
+                out.append(ch);
+            }
+        }
+        return out.toString();
+    }
+
+    private static String shQuote(String value) {
+        return "'" + value.replace("'", "'\\''") + "'";
+    }
+
+    private void pickContact(int request) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_PICK,
+                    android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
+            startActivityForResult(intent, request);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Список контактов не открылся", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void takeContact(int requestCode, int resultCode, Intent data) {
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        String number = null;
+        android.database.Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(data.getData(),
+                    new String[] {android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER},
+                    null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                number = cursor.getString(0);
+            }
+        } catch (Throwable ignored) {
+            number = null;
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+        if (number == null || number.trim().length() == 0) {
+            Toast.makeText(this, "Номер из контакта не прочитался", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (requestCode == 81) {
+            callNumber.setText(number);
+            remember("call_number", number);
+        } else {
+            smsNumber.setText(number);
+            remember("sms_number", number);
         }
     }
 
@@ -1929,44 +2113,6 @@ public final class ProbeActivity extends Activity {
         } catch (Throwable ignored) {
         }
         return 1;
-    }
-
-    private String tryPhoneHook(byte[] pdu, int subId) {
-        final StringBuilder got = new StringBuilder();
-        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
-        android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
-            @Override
-            public void onReceive(android.content.Context context, Intent intent) {
-                String line = intent == null ? "" : intent.getStringExtra("line");
-                got.append(line == null ? "" : line);
-                latch.countDown();
-            }
-        };
-        IntentFilter filter = new IntentFilter(SmsPhoneHook.RESULT);
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
-            } else {
-                registerReceiver(receiver, filter);
-            }
-            Intent fire = new Intent(SmsPhoneHook.ACTION);
-            fire.setPackage("com.android.phone");
-            fire.putExtra("pdu", pdu);
-            fire.putExtra("subId", subId);
-            sendBroadcast(fire);
-            boolean hit = latch.await(3, java.util.concurrent.TimeUnit.SECONDS);
-            if (!hit) {
-                return "LSPosed: ответа нет. Включи тестовое приложение в LSPosed и отметь только com.android.phone.";
-            }
-            return "LSPosed: " + got;
-        } catch (Throwable t) {
-            return "LSPosed: " + t.getClass().getSimpleName();
-        } finally {
-            try {
-                unregisterReceiver(receiver);
-            } catch (Throwable ignored) {
-            }
-        }
     }
 
     private void showSmsLog(String text) {
@@ -2231,11 +2377,11 @@ public final class ProbeActivity extends Activity {
         who.setGravity(android.view.Gravity.CENTER);
         who.setPadding(0, dp(8), 0, 0);
         box.addView(who);
-        TextView num = line("0000", 18, false, 0xFFBDC1C6);
+        TextView num = line(shownCall(), 18, false, 0xFFBDC1C6);
         num.setGravity(android.view.Gravity.CENTER);
         num.setPadding(0, dp(6), 0, 0);
         box.addView(num);
-        TextView fake = line("Это не настоящий вызов. Ответ только закрывает картинку.", 13, false, 0xFF9AA0A6);
+        TextView fake = line("Это не настоящий вызов. Кружок только закрывает картинку.", 13, false, 0xFF9AA0A6);
         fake.setGravity(android.view.Gravity.CENTER);
         fake.setPadding(0, dp(18), 0, 0);
         box.addView(fake);
@@ -2246,8 +2392,8 @@ public final class ProbeActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         actionsLp.topMargin = dp(48);
         actions.setLayoutParams(actionsLp);
-        actions.addView(roundAction("Отклонить", 0xFFEA4335, dialog), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        actions.addView(roundAction("Ответить", 0xFF34A853, dialog), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        actions.addView(roundAction(0xFFEA4335, dialog));
+        actions.addView(roundAction(0xFF34A853, dialog));
         box.addView(actions);
         dialog.setContentView(box);
         dialog.setOnDismissListener(d -> stopRing());
@@ -2262,27 +2408,22 @@ public final class ProbeActivity extends Activity {
         dialog.show();
     }
 
-    private LinearLayout roundAction(String label, int color, Dialog dialog) {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(android.view.Gravity.CENTER);
-        TextView dot = line(label.substring(0, 1), 22, true, 0xFFFFFFFF);
-        dot.setGravity(android.view.Gravity.CENTER);
+    private View roundAction(int color, Dialog dialog) {
+        View dot = new View(this);
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
         bg.setColor(color);
         dot.setBackground(bg);
         int size = dp(72);
-        col.addView(dot, new LinearLayout.LayoutParams(size, size));
-        TextView name = line(label, 14, false, 0xFFE8EAED);
-        name.setGravity(android.view.Gravity.CENTER);
-        name.setPadding(0, dp(8), 0, 0);
-        col.addView(name);
-        col.setOnClickListener(v -> {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+        lp.leftMargin = dp(28);
+        lp.rightMargin = dp(28);
+        dot.setLayoutParams(lp);
+        dot.setOnClickListener(v -> {
             Toast.makeText(this, "Имитация закрыта. Вызова не было.", Toast.LENGTH_SHORT).show();
             dialog.dismiss();
         });
-        return col;
+        return dot;
     }
 
     private void stopRing() {
