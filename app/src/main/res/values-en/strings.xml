@@ -4,6 +4,7 @@
     <string name="title">Privilege Grant</string>
     <string name="search_hint">Search</string>
     <string name="grant_selected">Grant selected</string>
+    <string name="revoke_all">Revoke all permissions</string>
     <string name="clear">Clear</string>
     <string name="diagnostics">Diagnostics</string>
     <string name="waiting_command">Waiting for command.\n</string>
@@ -30,7 +31,7 @@
     <string name="remember_picked">Remember selected</string>
     <string name="hint_remember">Keeps the ticks. After a restart they are still there. Untick a package and it leaves the memory too.</string>
     <string name="rights_block">Permissions</string>
-    <string name="rights_hint">Each switch is one step of the grant. Turn it off to skip that kind. Everything is on by default. A skipped step does not remove anything already granted.</string>
+    <string name="rights_hint">Full access writes everything the package declared and the command can store. Pick mode keeps only the checked items. Unchecked items are skipped and do not take back what is already granted. Only “Revoke all permissions”, under the grant buttons, takes rights away, and it ignores these switches.</string>
     <string name="lead">Pick apps and tap Grant selected. A list appears first, so you can cancel. The switches choose which kinds of access to write. Grey buttons at the bottom only read files and snapshots. The test app shows what the system actually stored: green granted, red denied, grey a signature permission a normal package cannot keep. The test app does not grant anything itself.</string>
     <string name="diag_hint">Grey buttons do not grant. Copy log puts the black window on the clipboard. Clear log wipes that window only, not the file. Battery snapshot remembers the power XML. Flip the system switch by hand, then tap What changed. Files text prints those XML files. Windows snapshot and Windows diff do the same for background popups. Every terminal command starts with a date and time.</string>
     <string name="look_title">Appearance</string>
@@ -79,6 +80,12 @@
     <string name="picked_count">Selected: %1$d</string>
     <string name="mode_full">Full access</string>
     <string name="mode_pick">Choose</string>
+    <string name="revoke_hint">Same checked apps, the other way, at once. It clears everything that can be cleared, as on a fresh install: dangerous permissions, appops modes, the battery whitelist and this package’s Oxygen lines only, the notification listener, accessibility, device admin, “always” links, the data-saver whitelist and Oxygen autostart. App data stays. The package is not removed. Permissions the system grants on install cannot be revoked — a fresh package has them too. If a selected app is the current VPN, its tunnel can drop, because VPN consent is reset with the rest. Another app’s VPN is not touched. System UI, Settings and the phone app are not wiped.</string>
+    <string name="revoke_title">Revoke permissions</string>
+    <string name="revoke_message">Permissions will be removed from these apps. Data stays.\n\n%1$s</string>
+    <string name="revoke_system">\n\nSome selected packages are system apps. For a normal app this is safe. For a system app the revoke can break it.</string>
+    <string name="revoke_go">Revoke</string>
+    <string name="revoke_need">Select apps first</string>
     <string name="mode_full_hint">One pass writes every permission the package declared. This is the default.</string>
     <string name="mode_pick_hint">Open the group window, the same list as system app permissions, and clear anything you do not want written this pass. A permission the package never asked for is skipped. That is not a failure.</string>
     <string name="mode_pick_button">Which permissions to grant</string>

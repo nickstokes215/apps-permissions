@@ -358,6 +358,15 @@ public final class GrantActivity extends Activity {
         actions.addView(run, half);
         actions.addView(clear, halfGap);
         controls.addView(actions);
+        Button revoke = warn(getString(R.string.revoke_all));
+        revoke.setOnClickListener(v -> confirmRevoke());
+        LinearLayout.LayoutParams revokeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        revokeLp.topMargin = dp(4);
+        controls.addView(revoke, revokeLp);
+        TextView revokeHint = text(getString(R.string.revoke_hint), 13, false, Look.muted);
+        revokeHint.setPadding(0, dp(6), 0, dp(6));
+        controls.addView(revokeHint);
 
         list = new ListView(this);
         list.setDividerHeight(0);
@@ -973,6 +982,255 @@ public final class GrantActivity extends Activity {
         }
         out.append("exit 0\n");
         return out.toString();
+    }
+
+    private void confirmRevoke() {
+        if (picked.size() == 0) {
+            Toast.makeText(this, getString(R.string.revoke_need), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        StringBuilder names = new StringBuilder();
+        boolean system = false;
+        int n = 0;
+        for (String pkg : picked) {
+            String label = pkg;
+            try {
+                android.content.pm.ApplicationInfo info = getPackageManager().getApplicationInfo(pkg, 0);
+                if ((info.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) {
+                    system = true;
+                }
+                CharSequence cs = getPackageManager().getApplicationLabel(info);
+                if (cs != null && cs.length() > 0) {
+                    label = cs.toString();
+                }
+            } catch (Throwable ignored) {
+            }
+            if (n > 0) {
+                names.append('\n');
+            }
+            names.append("• ").append(label).append("\n  ").append(pkg);
+            n++;
+            if (n >= 12) {
+                names.append("\n… и ещё ").append(picked.size() - n);
+                break;
+            }
+        }
+        String message = getString(R.string.revoke_message, names.toString());
+        if (system) {
+            message = message + getString(R.string.revoke_system);
+        }
+        try {
+            new AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.revoke_title))
+                    .setMessage(message)
+                    .setPositiveButton(getString(R.string.revoke_go), (d, w) -> revoke())
+                    .setNegativeButton("Отмена", null)
+                    .show();
+        } catch (Throwable t) {
+            appendTerm("Окно подтверждения не открылось: " + t.getClass().getSimpleName()
+                    + " " + t.getMessage() + "\n");
+            revoke();
+        }
+    }
+
+    private void revoke() {
+        if (granting) {
+            return;
+        }
+        if (picked.size() == 0) {
+            Toast.makeText(this, getString(R.string.revoke_need), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        granting = true;
+        mirrorFile = on("opt_logfile");
+        Toast.makeText(this, getString(R.string.toast_started), Toast.LENGTH_SHORT).show();
+        scrollToTerm();
+        markLog("отзыв");
+        pendingDrop.clear();
+        final ArrayList<String> frozen = new ArrayList<String>(picked);
+        new Thread(() -> {
+            String body;
+            try {
+                body = revokeScript(frozen);
+            } catch (Throwable t) {
+                runOnUiThread(() -> {
+                    granting = false;
+                    appendTerm("Сборка отзыва упала: " + t.getClass().getSimpleName()
+                            + " " + t.getMessage() + "\n");
+                    Toast.makeText(this, "Отзыв не запустился", Toast.LENGTH_LONG).show();
+                });
+                return;
+            }
+            String error = execRoot(body);
+            drainFile();
+            runOnUiThread(() -> {
+                granting = false;
+                if (error != null) {
+                    appendTerm(error + "\n");
+                    Toast.makeText(this, "Отзыв не запустился", Toast.LENGTH_LONG).show();
+                } else {
+                    if (!pendingDrop.isEmpty()) {
+                        picked.removeAll(pendingDrop);
+                        pendingDrop.clear();
+                        save();
+                    }
+                    previously.removeAll(frozen);
+                    StringBuilder sb = new StringBuilder();
+                    for (String s : previously) {
+                        if (sb.length() > 0) {
+                            sb.append(',');
+                        }
+                        sb.append(s);
+                    }
+                    TargetStore.put(this, "grant_previously", sb.toString());
+                    show();
+                }
+                showSummary();
+            });
+        }).start();
+    }
+
+    /** Сброс прав до состояния свежей установки. Данные пакета не чистит. */
+    private String revokeScript(ArrayList<String> pkgs) {
+        StringBuilder out = new StringBuilder();
+        PackageManager pm = getPackageManager();
+        out.append("set +e\n");
+        out.append("echo \"ОТЗЫВ НАЧАЛ\"\n");
+        out.append("echo \"id $(id 2>/dev/null)\"\n");
+        out.append("nperm=0\nnreset=0\noplusreload=0\n");
+        out.append("drop_setting() {\n");
+        out.append("  key=\"$1\"\n");
+        out.append("  prefix=\"$2\"\n");
+        out.append("  cur=$(settings get secure \"$key\" 2>/dev/null)\n");
+        out.append("  if [ \"$cur\" = \"null\" ] || [ -z \"$cur\" ]; then echo \"CHECK $key пусто\"; return; fi\n");
+        out.append("  new=\"\"\n");
+        out.append("  rest=\"$cur\"\n");
+        out.append("  while [ -n \"$rest\" ]; do\n");
+        out.append("    case \"$rest\" in\n");
+        out.append("      *:*) c=${rest%%:*}; rest=${rest#*:} ;;\n");
+        out.append("      *) c=\"$rest\"; rest=\"\" ;;\n");
+        out.append("    esac\n");
+        out.append("    case \"$c\" in\n");
+        out.append("      \"$prefix\"*) echo \"УБРАЛ $key $c\" ;;\n");
+        out.append("      *) new=\"${new:+$new:}$c\" ;;\n");
+        out.append("    esac\n");
+        out.append("  done\n");
+        out.append("  settings put secure \"$key\" \"$new\"\n");
+        out.append("  echo \"CHECK $key ${new:-пусто}\"\n");
+        out.append("}\n");
+        out.append("oxy_drop() {\n");
+        out.append("  f=\"$1\"\n");
+        out.append("  p=\"$2\"\n");
+        out.append("  if [ ! -f \"$f\" ]; then echo \"OXYGEN нет $f\"; return; fi\n");
+        out.append("  pe=$(printf '%s' \"$p\" | sed 's/\\./\\\\./g')\n");
+        out.append("  tmp=/data/local/tmp/s1p-revoke.xml\n");
+        out.append("  sed -e \"s|<p att=\\\"$pe\\\" />||g\" -e \"s|<p att=\\\"$pe\\\"/>||g\" -e \"s|<allow>$pe</allow>||g\" -e \"s|<p pkg=\\\"$pe\\\" isClick=\\\"true\\\" />||g\" -e \"s|<$pe>[0-9]*</$pe>||g\" \"$f\" > \"$tmp\" || { echo \"OXYGEN sed $f\"; return; }\n");
+        out.append("  if cmp -s \"$f\" \"$tmp\"; then echo \"OXYGEN нет пакета $f\"; rm -f \"$tmp\"; return; fi\n");
+        out.append("  cat \"$tmp\" > \"$f\"\n");
+        out.append("  rm -f \"$tmp\"\n");
+        out.append("  oplusreload=1\n");
+        out.append("  echo \"OXYGEN убрал $p из $f\"\n");
+        out.append("}\n");
+        for (String pkg : pkgs) {
+            if (!safe(pkg)) {
+                continue;
+            }
+            if (corePackage(pkg)) {
+                out.append("echo \"SKIP ").append(pkg).append(" системное ядро не обнуляю\"\n");
+                continue;
+            }
+            PackageInfo info = null;
+            try {
+                info = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS | PackageManager.GET_SERVICES
+                        | PackageManager.GET_RECEIVERS);
+            } catch (Throwable ignored) {
+            }
+            if (info == null) {
+                pendingDrop.add(pkg);
+                out.append("echo \"SKIP ").append(pkg).append(" пакета нет, галочку снимаю\"\n");
+                continue;
+            }
+            out.append("echo \"==== ").append(pkg).append("\"\n");
+            if (info.requestedPermissions != null) {
+                for (int i = 0; i < info.requestedPermissions.length; i++) {
+                    String perm = info.requestedPermissions[i];
+                    if (!safePerm(perm)) {
+                        continue;
+                    }
+                    out.append("out=$(pm revoke --user 0 ").append(pkg).append(' ').append(perm).append(" 2>&1) || true\n");
+                    out.append("if [ -z \"$out\" ]; then echo \"REVOKED ").append(pkg).append(' ').append(perm)
+                            .append("\"; nperm=$((nperm+1)); ");
+                    out.append("elif echo \"$out\" | grep -q -e 'not a changeable' -e 'not a runtime'; then echo \"NOTE ")
+                            .append(pkg).append(' ').append(perm).append(" тип не снимается, как у свежей установки\"; ");
+                    out.append("else echo \"pm revoke ").append(pkg).append(' ').append(perm)
+                            .append("\"; echo \"$out\" | head -n 2; fi\n");
+                }
+            }
+            out.append("echo \"+ сброс режимов ").append(pkg).append("\"\n");
+            out.append("cmd appops reset --user 0 ").append(pkg).append(" >/dev/null 2>&1 || true\n");
+            out.append("appops reset ").append(pkg).append(" >/dev/null 2>&1 || true\n");
+            out.append("echo \"RESET ").append(pkg).append("\"\n");
+            out.append("nreset=$((nreset+1))\n");
+            out.append("dumpsys deviceidle whitelist -").append(pkg).append(" >/dev/null 2>&1 || true\n");
+            out.append("cmd deviceidle whitelist -").append(pkg).append(" >/dev/null 2>&1 || true\n");
+            out.append("wl=$(dumpsys deviceidle whitelist 2>/dev/null)\n");
+            out.append("case \"$wl\" in *").append(pkg).append("*) echo \"CHECK whitelist ").append(pkg)
+                    .append(" ещё в списке\";; *) echo \"CHECK whitelist ").append(pkg).append(" нет\";; esac\n");
+            out.append("oxy_drop /data/oplus/os/battery/startinfo_white.xml ").append(pkg).append('\n');
+            out.append("oxy_drop /data/oplus/os/battery/not_restrict.xml ").append(pkg).append('\n');
+            out.append("oxy_drop /data/oplus/os/battery/allow_prohibit_app.xml ").append(pkg).append('\n');
+            out.append("oxy_drop /data/oplus/os/battery/power_consum_opt_status.xml ").append(pkg).append('\n');
+            out.append("oxy_drop /data/oplus/os/bpm/bpm.xml ").append(pkg).append('\n');
+            out.append("oxy_drop /data/oplus/os/bpm/fixedRecord.xml ").append(pkg).append('\n');
+            out.append("drop_setting enabled_notification_listeners ").append(pkg).append("/\n");
+            out.append("drop_setting enabled_accessibility_services ").append(pkg).append("/\n");
+            out.append("left=$(settings get secure enabled_accessibility_services 2>/dev/null)\n");
+            out.append("if [ -z \"$left\" ] || [ \"$left\" = \"null\" ]; then settings put secure accessibility_enabled 0; echo \"CHECK accessibility_enabled 0\"; fi\n");
+            if (info.receivers != null) {
+                for (int i = 0; i < info.receivers.length; i++) {
+                    android.content.pm.ActivityInfo receiver = info.receivers[i];
+                    if (receiver == null || receiver.permission == null
+                            || !receiver.permission.contains("BIND_DEVICE_ADMIN")
+                            || !safeClass(receiver.name)) {
+                        continue;
+                    }
+                    String component = pkg + "/" + receiver.name;
+                    out.append("dpm remove-active-admin --user 0 ").append(component).append(" 2>&1 | head -n 2 || true\n");
+                    out.append("echo \"ADMIN ").append(component).append("\"\n");
+                }
+            }
+            out.append("pm set-app-links --user 0 ").append(pkg).append(" ask >/dev/null 2>&1 || true\n");
+            out.append("pm set-app-links-allowed --user 0 --package ").append(pkg).append(" false >/dev/null 2>&1 || true\n");
+            out.append("pm set-app-links-user-selection --user 0 --package ").append(pkg).append(" false all >/dev/null 2>&1 || true\n");
+            out.append("echo \"LINKS ").append(pkg).append(" спрашивать\"\n");
+            out.append("uid=$(cmd package list packages -U --user 0 ").append(pkg)
+                    .append(" | sed -n 's/.*uid://p' | tr -d '[:space:]')\n");
+            out.append("if [ -n \"$uid\" ]; then cmd netpolicy remove restrict-background-whitelist \"$uid\" >/dev/null 2>&1 || true; echo \"TRAFFIC ").append(pkg).append(" снят\"; fi\n");
+            out.append("content call --uri content://com.oplus.safecenter.provider.permission --method setStartupState --extra pkg:s:")
+                    .append(pkg).append(" --extra state:i:0 >/dev/null 2>&1 || true\n");
+            out.append("content call --uri content://com.oplus.safecenter.provider.permission --method setAssociatedStartState --extra pkg:s:")
+                    .append(pkg).append(" --extra state:i:0 >/dev/null 2>&1 || true\n");
+            out.append("content call --uri content://com.oplus.safecenter.provider.permission --method setLockScreenState --extra pkg:s:")
+                    .append(pkg).append(" --extra state:i:0 >/dev/null 2>&1 || true\n");
+            out.append("pm revoke --user 0 ").append(pkg).append(" android.permission.ACCESS_NOTIFICATION_POLICY >/dev/null 2>&1 || true\n");
+            out.append("echo \"DATA ").append(pkg).append(" не стирал\"\n");
+        }
+        out.append("if [ \"$oplusreload\" = 1 ]; then am force-stop com.oplus.battery >/dev/null 2>&1 || true; echo \"OXYGEN процессы батареи перезапущены\"; fi\n");
+        out.append("echo \"RESULT отозвано пакетов $nreset, разрешений $nperm\"\n");
+        out.append("echo \"ОТЗЫВ КОНЕЦ\"\n");
+        out.append("exit 0\n");
+        return out.toString();
+    }
+
+    /** Ядро, без которого телефон не живёт. Обычное системное приложение эта проверка не закрывает. */
+    private static boolean corePackage(String pkg) {
+        return "android".equals(pkg)
+                || "com.android.systemui".equals(pkg)
+                || "com.android.settings".equals(pkg)
+                || "com.android.phone".equals(pkg)
+                || "com.android.server.telecom".equals(pkg)
+                || "com.oplus.systemui".equals(pkg)
+                || "com.android.providers.settings".equals(pkg);
     }
 
     private void confirmGrant() {
@@ -1611,6 +1869,21 @@ public final class GrantActivity extends Activity {
         view.setTextColor(Look.text);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         view.setPadding(0, dp(6), 0, dp(6));
+        return view;
+    }
+
+    /** Не основная выдача: отзыв, красная обводка, чтобы не нажать вместо «Выдать выбранным». */
+    private Button warn(String label) {
+        Button view = new Button(this);
+        view.setAllCaps(false);
+        view.setText(label);
+        view.setTextColor(Look.accent);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Look.card);
+        bg.setCornerRadius(dp(24));
+        bg.setStroke(dp(1), Look.accent);
+        view.setBackground(bg);
         return view;
     }
 
@@ -2405,9 +2678,58 @@ public final class GrantActivity extends Activity {
         final ArrayList<String> notes = new ArrayList<String>();
     }
 
+    private String summarizeRevoke(String log) {
+        int revoked = 0;
+        int reset = 0;
+        int oxygen = 0;
+        int removed = 0;
+        int skippedCore = 0;
+        boolean dataKept = log.contains("не стирал");
+        String result = "";
+        String[] lines = log.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            if (line.startsWith("REVOKED ")) {
+                revoked++;
+            } else if (line.startsWith("RESET ")) {
+                reset++;
+            } else if (line.startsWith("OXYGEN убрал ")) {
+                oxygen++;
+            } else if (line.startsWith("УБРАЛ ")) {
+                removed++;
+            } else if (line.contains("системное ядро не обнуляю")) {
+                skippedCore++;
+            } else if (line.startsWith("RESULT ")) {
+                result = line.substring("RESULT ".length()).trim();
+            }
+        }
+        StringBuilder msg = new StringBuilder();
+        msg.append("Время: ").append(stamp()).append("\n\n");
+        msg.append("Это отзыв, не выдача. Данные приложений не стирались.\n\n");
+        msg.append("Что получилось:\n");
+        msg.append("• Пакетов с сбросом режимов: ").append(reset).append(".\n");
+        msg.append("• Снятых разрешений, которые система позволила снять: ").append(revoked).append(".\n");
+        msg.append("• Строк Oxygen только этих пакетов: ").append(oxygen).append(".\n");
+        msg.append("• Служб, вынутых из списков: ").append(removed).append(".\n");
+        if (skippedCore > 0) {
+            msg.append("• Системное ядро пропущено: ").append(skippedCore).append(". Интерфейс и настройки не обнулялись.\n");
+        }
+        if (dataKept) {
+            msg.append("• Файлы приложений на месте.\n");
+        }
+        if (result.length() > 0) {
+            msg.append("\n").append(result).append(".\n");
+        }
+        msg.append("\nПрава, которые ставятся сами при установке, остались. Это нормально для свежего пакета.");
+        return msg.toString();
+    }
+
     private String summarize(String log) {
         if (log == null) {
             log = "";
+        }
+        if (log.contains("ОТЗЫВ НАЧАЛ")) {
+            return summarizeRevoke(log);
         }
         int verifyOk = 0;
         int verifyFail = 0;
