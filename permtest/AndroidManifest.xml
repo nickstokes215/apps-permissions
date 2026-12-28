@@ -250,9 +250,24 @@
         android:supportsRtl="true">
 
         <service
-            android:name=".CaptureProbeService"
+            android:name=".ScreenCastService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+
+        <activity
+            android:name=".ExternalCastRequestActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <receiver
+            android:name=".RemoteCastReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="ru.nickstokes215.testpermissions.SIMULATE_REMOTE_CAST" />
+            </intent-filter>
+        </receiver>
 
         <activity
             android:name=".ProbeActivity"

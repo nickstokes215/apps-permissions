@@ -50,7 +50,7 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.17. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
+ * Версия 1.18. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
  * Уже включённый VPN этот экран сам не гасит.
  * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
@@ -89,8 +89,8 @@ public final class ProbeActivity extends Activity {
         root.addView(title);
         boolean detailed = detailed();
         TextView lead = line(detailed
-                ? "Пакет ru.nickstokes215.testpermissions, версия 1.17. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
-                : "Пакет ru.nickstokes215.testpermissions, версия 1.17. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
+                ? "Пакет ru.nickstokes215.testpermissions, версия 1.18. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
+                : "Пакет ru.nickstokes215.testpermissions, версия 1.18. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
                 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
@@ -133,6 +133,7 @@ public final class ProbeActivity extends Activity {
         addToasts(root, detailed);
         addSpeed(root, detailed);
         addCalls(root, detailed);
+        addCast(root, detailed);
         addLsp(root, detailed);
         addRare(root, detailed);
         addLinks(root);
@@ -266,7 +267,21 @@ public final class ProbeActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        inFront = true;
+        ScreenCastService.setListener(castListener);
+        ScreenCastService.drain(castListener);
+        if (castStatus != null && castWait <= 0) {
+            castStatus.setText(ScreenCastService.running()
+                    ? "Трансляция активна • кадров: " + ScreenCastService.frames()
+                    : "Не активна");
+        }
         show();
+    }
+
+    @Override
+    protected void onPause() {
+        inFront = false;
+        super.onPause();
     }
 
     private void askVpn() {
@@ -1207,7 +1222,7 @@ public final class ProbeActivity extends Activity {
                     conn = (java.net.HttpURLConnection) new java.net.URL(urls[i]).openConnection();
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(20000);
-                    conn.setRequestProperty("User-Agent", "TestPermissions/1.17");
+                    conn.setRequestProperty("User-Agent", "TestPermissions/1.18");
                     java.io.InputStream in = conn.getInputStream();
                     byte[] buf = new byte[16384];
                     long bytes = 0;
@@ -1300,8 +1315,8 @@ public final class ProbeActivity extends Activity {
                 "Пытается записать этот пакет в debug_app, тот самый пункт «выбрать приложение для отладки». Без права писать защищённые настройки запись не встанет, и экран честно напишет отказ. Рядом открываются параметры разработчика, если прошивка их пускает.",
                 this::askDebug);
         catalog(root, "Запись экрана",
-                "Системный диалог захвата экрана. Если согласиться, захват сразу останавливается: видео никуда не пишется, проверяется только то, что диалог открылся.",
-                this::askProjection);
+                "Системный диалог трансляции. После согласия служба показывает индикатор и считает кадры. Остановка — кнопкой в карточке трансляции или в уведомлении. Старый интент согласия повторно не используется.",
+                this::beginCastConsent);
         catalog(root, "Роль SMS",
                 "Просит сделать этот пакет приложением для SMS по умолчанию. Это меняет обработчик сообщений. В «Запросить все» этой кнопки нет. Своей настоящей SMS-программы у пакета нет, после проверки роль лучше вернуть своему приложению.",
                 this::askSmsRole);
@@ -1432,38 +1447,9 @@ public final class ProbeActivity extends Activity {
             takeContact(requestCode, resultCode, data);
             return;
         }
-        if (requestCode == 42) {
-            if (resultCode == RESULT_OK && data != null) {
-                try {
-                    android.media.projection.MediaProjectionManager mgr =
-                            (android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
-                    android.media.projection.MediaProjection projection = mgr.getMediaProjection(resultCode, data);
-                    if (projection != null) {
-                        projection.stop();
-                    }
-                } catch (Throwable ignored) {
-                }
-                Toast.makeText(this, "Диалог записи экрана прошёл. Запись сразу остановлена, файл не пишется.", Toast.LENGTH_LONG).show();
-            } else {
-                Toast.makeText(this, "Запись экрана отклонена", Toast.LENGTH_SHORT).show();
-            }
-        }
-        if (requestCode == 91) {
-            long waited = android.os.SystemClock.elapsedRealtime() - captureAt;
-            if (resultCode != RESULT_OK || data == null) {
-                Toast.makeText(this, "Захват не прошёл: система показала отказ или диалог закрыт.", Toast.LENGTH_LONG).show();
-                return;
-            }
-            Intent svc = new Intent(this, CaptureProbeService.class);
-            svc.putExtra("code", resultCode);
-            svc.putExtra("data", data);
-            svc.putExtra("fast", waited < 900L);
-            svc.putExtra("op", captureOp == null ? "" : captureOp);
-            try {
-                startForegroundService(svc);
-            } catch (Throwable t) {
-                Toast.makeText(this, "Служба захвата не запустилась.", Toast.LENGTH_LONG).show();
-            }
+        if (requestCode == 93) {
+            deliverCastConsent(resultCode, data);
+            return;
         }
         if (requestCode == 43) {
             Toast.makeText(this, resultCode == RESULT_OK ? "Роль SMS принята" : "Роль SMS не принята", Toast.LENGTH_SHORT).show();
@@ -1801,6 +1787,9 @@ public final class ProbeActivity extends Activity {
     @Override
     protected void onDestroy() {
         stopLspWait();
+        handler.removeCallbacks(castTick);
+        inFront = false;
+        ScreenCastService.setListener(null);
         super.onDestroy();
     }
 
@@ -1939,7 +1928,6 @@ public final class ProbeActivity extends Activity {
         root.addView(requestButton("SMS сразу", v -> writeSms(0)));
         root.addView(requestButton("SMS через 5 с", v -> writeSms(5)));
         root.addView(requestButton("Имитация звонка", v -> fakeRing()));
-        root.addView(requestButton("Трансляция экрана через 5 с", v -> askProjection()));
     }
 
     private void writeMissed(int delaySec) {
@@ -2435,9 +2423,6 @@ public final class ProbeActivity extends Activity {
         }
     }
 
-    private long captureAt;
-    private String captureOp = "";
-
     private void askHealth() {
         try {
             requestPermissions(new String[] {
@@ -2451,29 +2436,177 @@ public final class ProbeActivity extends Activity {
         }
     }
 
-    private void askProjection() {
-        Toast.makeText(this, "Через 5 секунд запрос захвата всего экрана. Можно свернуть.", Toast.LENGTH_LONG).show();
-        new Thread(() -> {
-            String out = runSu("cmd appops get --user 0 " + getPackageName() + " PROJECT_MEDIA 2>&1");
-            captureOp = out == null ? "" : out;
-        }).start();
-        handler.postDelayed(this::launchProjection, 5000L);
+    private static boolean inFront;
+    private TextView castStatus;
+    private TextView castLog;
+    private final StringBuilder castErrors = new StringBuilder();
+    private int castWait;
+    private final Runnable castTick = new Runnable() {
+        @Override
+        public void run() {
+            if (castWait <= 0) {
+                if (castStatus != null && !ScreenCastService.running()) {
+                    castStatus.setText("Не активна");
+                }
+                CastIncoming.show(ProbeActivity.this);
+                return;
+            }
+            if (castStatus != null) {
+                castStatus.setText("Ожидание внешнего запроса: " + castWait + " сек…");
+            }
+            castWait--;
+            handler.postDelayed(this, 1000L);
+        }
+    };
+    private final ScreenCastService.Listener castListener = new ScreenCastService.Listener() {
+        @Override
+        public void onCastStatus(String status) {
+            runOnUiThread(() -> {
+                if (castStatus != null && castWait <= 0) {
+                    castStatus.setText(status);
+                }
+            });
+        }
+
+        @Override
+        public void onCastError(String text, boolean critical) {
+            runOnUiThread(() -> showCastError(text, critical));
+        }
+    };
+
+    static boolean isInFront() {
+        return inFront;
     }
 
-    private void launchProjection() {
+    private void addCast(LinearLayout root, boolean detailed) {
+        root.addView(divider());
+        root.addView(head("Трансляция экрана"));
+        if (detailed) {
+            root.addView(line("«Запросить трансляцию сейчас» каждый раз открывает новый системный диалог. Старое согласие не хранится. «Имитировать внешний запрос» ждёт 5 секунд: за это время можно уйти на рабочий стол. Потом придёт уведомление «Принять». Если приложение на экране или выдано право поверх окон, диалог откроется сам. Без этого права Android не даёт окну всплыть из фона: это ограничение системы, не поломка. Индикатор в шторке появляется, когда служба уже считает кадры. Ошибки остаются в тексте ниже, его можно скопировать. Из консоли: adb shell am broadcast -a ru.nickstokes215.testpermissions.SIMULATE_REMOTE_CAST", 14, false, 0xFFB5B5B5));
+        }
+        castStatus = line(ScreenCastService.running()
+                ? "Трансляция активна • кадров: " + ScreenCastService.frames()
+                : "Не активна", 16, true, 0xFFFFFFFF);
+        root.addView(castStatus);
+        castLog = line("Ошибок пока нет.", 13, false, 0xFFB5B5B5);
+        castLog.setTextIsSelectable(true);
+        root.addView(castLog);
+        root.addView(requestButton("Скопировать лог", v -> copyCastLog()));
+        root.addView(requestButton("Запросить трансляцию сейчас", v -> beginCastConsent()));
+        root.addView(requestButton("Имитировать внешний запрос (через 5 сек)", v -> simulateIncoming()));
+        root.addView(requestButton("Остановить", v -> stopCast()));
+        root.addView(divider());
+    }
+
+    private View divider() {
+        View rule = new View(this);
+        rule.setBackgroundColor(0xFF3A3A3A);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+        lp.topMargin = dp(18);
+        lp.bottomMargin = dp(18);
+        rule.setLayoutParams(lp);
+        return rule;
+    }
+
+    private void beginCastConsent() {
         try {
-            android.media.projection.MediaProjectionManager mgr =
+            android.media.projection.MediaProjectionManager manager =
                     (android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
-            Intent intent;
-            try {
-                intent = mgr.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay());
-            } catch (Throwable ignored) {
-                intent = mgr.createScreenCaptureIntent();
+            if (manager == null) {
+                throw new IllegalStateException("службы трансляции нет");
             }
-            captureAt = android.os.SystemClock.elapsedRealtime();
-            startActivityForResult(intent, 91);
+            startActivityForResult(manager.createScreenCaptureIntent(), 93);
         } catch (Throwable t) {
-            Toast.makeText(this, "Запрос захвата не открылся.", Toast.LENGTH_LONG).show();
+            showCastError(ScreenCastService.describe(t), true);
+        }
+    }
+
+    private void deliverCastConsent(int resultCode, Intent data) {
+        try {
+            if (resultCode == RESULT_OK && data != null) {
+                Intent service = new Intent(this, ScreenCastService.class);
+                service.putExtra("code", resultCode);
+                service.putExtra("data", data);
+                androidx.core.content.ContextCompat.startForegroundService(this, service);
+                if (castStatus != null) {
+                    castStatus.setText("Трансляция активна • кадров: 0");
+                }
+            } else {
+                showCastError("Системный диалог трансляции закрыт без согласия.", false);
+                if (castStatus != null && !ScreenCastService.running()) {
+                    castStatus.setText("Не активна");
+                }
+            }
+        } catch (Throwable t) {
+            showCastError(ScreenCastService.describe(t), true);
+        }
+    }
+
+    private void simulateIncoming() {
+        handler.removeCallbacks(castTick);
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 94);
+            showCastError("Уведомления не разрешены. Карточка входящего запроса в шторке может не появиться.", false);
+        }
+        castWait = 5;
+        handler.post(castTick);
+    }
+
+    private void stopCast() {
+        handler.removeCallbacks(castTick);
+        castWait = 0;
+        try {
+            if (ScreenCastService.running()) {
+                startService(ScreenCastService.stopIntent(this));
+            }
+        } catch (Throwable t) {
+            showCastError(ScreenCastService.describe(t), true);
+            return;
+        }
+        if (castStatus != null) {
+            castStatus.setText("Не активна");
+        }
+    }
+
+    private void showCastError(String text, boolean critical) {
+        if (text == null || text.length() == 0) {
+            return;
+        }
+        android.util.Log.e("ScreenCast", text);
+        if (castErrors.length() > 0) {
+            castErrors.append('\n');
+        }
+        castErrors.append(text);
+        if (castLog != null) {
+            castLog.setText(castErrors.toString());
+        }
+        if (critical && !isFinishing()) {
+            handler.post(() -> {
+                if (isFinishing()) {
+                    return;
+                }
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle("Ошибка трансляции")
+                        .setMessage(text)
+                        .setPositiveButton("Закрыть", null)
+                        .show();
+            });
+        }
+    }
+
+    private void copyCastLog() {
+        String text = castErrors.length() == 0 ? "Ошибок пока нет." : castErrors.toString();
+        android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            showCastError("Буфер обмена недоступен.", false);
+            return;
+        }
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("трансляция", text));
+        if (castLog != null) {
+            castLog.setText(text + "\nСкопировано.");
         }
     }
 
