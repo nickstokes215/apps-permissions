@@ -15,6 +15,7 @@ import android.app.admin.DevicePolicyManager;
 import android.app.usage.UsageStatsManager;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PermissionInfo;
@@ -49,7 +50,7 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.16. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
+ * Версия 1.17. «Запросить все» не трогает VPN. Подробный режим расписывает каждый запрос.
  * Уже включённый VPN этот экран сам не гасит.
  * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
@@ -88,8 +89,8 @@ public final class ProbeActivity extends Activity {
         root.addView(title);
         boolean detailed = detailed();
         TextView lead = line(detailed
-                ? "Пакет ru.nickstokes215.testpermissions, версия 1.16. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
-                : "Пакет ru.nickstokes215.testpermissions, версия 1.16. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
+                ? "Пакет ru.nickstokes215.testpermissions, версия 1.17. Стенд для проверки: что система реально записала этому пакету, доходят ли уведомления и Toast-уведомления, какая скорость у текущей сети. Права сам стенд не раздаёт. Зелёное «выдано» — система приняла и экран это прочитал. Красное — отказ в том, что пакет сам просит: диалог, appops или pm grant. Серое «подпись» — право лежит в манифесте, обычному пакету прошивка его не сохраняет. Жёлтое — режим объявлен, этот экран его не читает. Серое и жёлтое отказом не считаются. ADD_VOICEMAIL синий: это право оператора, обычный пакет его не получает. «Запросить все» открывает только диалоги опасных прав и голосовую почту. Уведомления, тосты и скорость идут отдельными кнопками."
+                : "Пакет ru.nickstokes215.testpermissions, версия 1.17. Стенд показывает, что система реально записала. Зелёное — принято. Красное — отказ в том, что пакет сам просит. Серое «подпись» — обычному пакету прошивка это не хранит. Жёлтое — экран режим не читает. «Запросить все» открывает только диалоги опасных прав.",
                 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
@@ -132,6 +133,7 @@ public final class ProbeActivity extends Activity {
         addToasts(root, detailed);
         addSpeed(root, detailed);
         addCalls(root, detailed);
+        addLsp(root, detailed);
         addRare(root, detailed);
         addLinks(root);
         View split = new View(this);
@@ -1205,7 +1207,7 @@ public final class ProbeActivity extends Activity {
                     conn = (java.net.HttpURLConnection) new java.net.URL(urls[i]).openConnection();
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(20000);
-                    conn.setRequestProperty("User-Agent", "TestPermissions/1.16");
+                    conn.setRequestProperty("User-Agent", "TestPermissions/1.17");
                     java.io.InputStream in = conn.getInputStream();
                     byte[] buf = new byte[16384];
                     long bytes = 0;
@@ -1788,6 +1790,130 @@ public final class ProbeActivity extends Activity {
                 + "head -n 6 /proc/meminfo\n"
                 + "dumpsys thermalservice 2>/dev/null | head -n 8\n"
                 + "echo SNAP_END\n";
+    }
+
+    private TextView lspLog;
+    private android.content.BroadcastReceiver lspPong;
+    private Runnable lspFinish;
+    private final ArrayList<String> lspSeen = new ArrayList<String>();
+    private final ArrayList<String> lspLines = new ArrayList<String>();
+
+    @Override
+    protected void onDestroy() {
+        stopLspWait();
+        super.onDestroy();
+    }
+
+    private void addLsp(LinearLayout root, boolean detailed) {
+        root.addView(head("Проверка LSPosed"));
+        if (detailed) {
+            root.addView(line("Первая строка смотрит, загружен ли модуль в самом тестовом приложении. Для этого в LSPosed нужно отметить и его, и com.android.systemui. Кнопка проверки шлёт один запрос и 1,5 секунды собирает ответы отмеченных процессов. SMS и пропущенный вызов к этому не привязаны: они как прежде идут только через root.", 14, false, 0xFFB5B5B5));
+        }
+        boolean alive = false;
+        int api = -1;
+        try {
+            alive = LspStatus.isSelfHooked();
+            api = LspStatus.getXposedApiVersion();
+        } catch (Throwable ignored) {
+            alive = false;
+        }
+        root.addView(line(alive
+                ? "Модуль LSPosed: активен (API " + api + ")"
+                : "Модуль LSPosed: не активен",
+                16, true, alive ? GREEN : GRAY));
+        lspLog = line("Ответ ещё не запрашивался.", 14, false, 0xFFB5B5B5);
+        root.addView(lspLog);
+        root.addView(requestButton("Проверить мост LSPosed", v -> pingLsp()));
+        root.addView(requestButton("Перезапустить SystemUI (root)", v -> restartSystemUi()));
+    }
+
+    private void pingLsp() {
+        stopLspWait();
+        lspSeen.clear();
+        lspLines.clear();
+        final String nonce = java.util.UUID.randomUUID().toString();
+        final long started = SystemClock.elapsedRealtime();
+        lspPong = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(android.content.Context context, Intent intent) {
+                if (intent == null || !nonce.equals(intent.getStringExtra("nonce"))) {
+                    return;
+                }
+                String pkg = intent.getStringExtra("packageName");
+                if (pkg == null || pkg.length() == 0) {
+                    pkg = "?";
+                }
+                int pid = intent.getIntExtra("pid", -1);
+                String key = pkg + "#" + pid;
+                if (lspSeen.contains(key)) {
+                    return;
+                }
+                lspSeen.add(key);
+                int uid = intent.getIntExtra("uid", -1);
+                long ms = SystemClock.elapsedRealtime() - started;
+                lspLines.add("Мост живой: " + pkg + " (PID " + pid + ", UID " + uid + ", " + ms + " мс)");
+            }
+        };
+        IntentFilter filter = new IntentFilter(LspStatus.ACTION_PONG);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(lspPong, filter, android.content.Context.RECEIVER_EXPORTED);
+            } else {
+                registerReceiver(lspPong, filter);
+            }
+        } catch (Throwable t) {
+            lspPong = null;
+            lspLog.setText("Приёмник ответа не встал: " + t.getClass().getSimpleName());
+            return;
+        }
+        lspLog.setText("Жду ответы 1,5 с.");
+        Intent ping = new Intent(LspStatus.ACTION_PING);
+        ping.putExtra("nonce", nonce);
+        ping.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+        sendBroadcast(ping);
+        lspFinish = () -> {
+            stopLspWait();
+            if (lspLines.isEmpty()) {
+                lspLog.setText("Ответ не получен. Убедитесь, что модуль включён в LSPosed, в области видимости отмечен com.android.systemui и SystemUI перезапущен");
+                lspLog.setTextColor(AMBER);
+            } else {
+                StringBuilder text = new StringBuilder();
+                for (int i = 0; i < lspLines.size(); i++) {
+                    if (i > 0) {
+                        text.append('\n');
+                    }
+                    text.append(lspLines.get(i));
+                }
+                lspLog.setText(text.toString());
+                lspLog.setTextColor(GREEN);
+            }
+        };
+        handler.postDelayed(lspFinish, 1500L);
+    }
+
+    private void stopLspWait() {
+        if (lspFinish != null) {
+            handler.removeCallbacks(lspFinish);
+            lspFinish = null;
+        }
+        if (lspPong != null) {
+            try {
+                unregisterReceiver(lspPong);
+            } catch (Throwable ignored) {
+            }
+            lspPong = null;
+        }
+    }
+
+    private void restartSystemUi() {
+        Toast.makeText(this, "SystemUI перезапускается через root. Шторка на секунду пропадёт.", Toast.LENGTH_LONG).show();
+        new Thread(() -> {
+            SuDump dump = runSuCmd("kill $(pidof com.android.systemui) || pkill -x com.android.systemui\necho EXIT:$?\n");
+            final String note = dump.code == 0 || (dump.out != null && dump.out.contains("EXIT:0"))
+                    ? "Команда перезапуска SystemUI ушла."
+                    : "Root не перезапустил SystemUI. Код " + dump.code;
+            runOnUiThread(() -> Toast.makeText(this, note, Toast.LENGTH_LONG).show());
+        }).start();
     }
 
     private void addCalls(LinearLayout root, boolean detailed) {
