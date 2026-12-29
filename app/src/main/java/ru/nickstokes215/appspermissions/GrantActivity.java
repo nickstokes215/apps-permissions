@@ -517,6 +517,7 @@ public final class GrantActivity extends Activity {
     private LinearLayout buildDiagnostics() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
+        addA11yHold(box);
         View edge = new View(this);
         edge.setBackgroundColor(Look.line);
         LinearLayout.LayoutParams edgeLp = new LinearLayout.LayoutParams(
@@ -618,6 +619,38 @@ public final class GrantActivity extends Activity {
         author.setPadding(0, dp(2), 0, dp(16));
         box.addView(author);
         return box;
+    }
+
+    /** Держит службы специальных возможностей выбранных приложений и снимает экономию батареи. */
+    private void addA11yHold(LinearLayout box) {
+        TextView title = text("Специальные возможности", 16, true, Look.text);
+        title.setGravity(android.view.Gravity.CENTER);
+        title.setPadding(0, dp(8), 0, 0);
+        box.addView(title);
+        box.addView(text("Система умеет сама выключать службу. Сюда пишется компонент вида пакет/служба.кнопка. «Держать» через root дописывает его в список, чужие строки не стирает, и будит проверку после загрузки и каждые две минуты. Администратор устройства для этого не нужен. «Не экономить батарею» кладёт пакет в белый список простоя.", 12, false, Look.muted));
+        final android.content.SharedPreferences prefs = getSharedPreferences("grant", MODE_PRIVATE);
+        final android.widget.EditText field = new android.widget.EditText(this);
+        field.setText(prefs.getString("a11y_comps", ""));
+        field.setHint("пакет/служба.Имя");
+        field.setTextColor(Look.text);
+        field.setHintTextColor(Look.muted);
+        box.addView(field);
+        actionCard(box, "Держать включёнными", "Записать список и проверять его дальше.", () -> {
+            prefs.edit().putString("a11y_comps", String.valueOf(field.getText())).putBoolean("a11y_hold", true).apply();
+            new Thread(() -> HoldA11y.arm(GrantActivity.this), "hold-arm").start();
+            Toast.makeText(this, "Список записан. Root допишет службы.", Toast.LENGTH_LONG).show();
+        });
+        actionCard(box, "Проверить статус", "Показать, какие службы сейчас в списке системы.", () -> new Thread(() -> {
+            String out = HoldA11y.status(GrantActivity.this);
+            runOnUiThread(() -> Toast.makeText(this, out == null || out.length() == 0 ? "Root не ответил." : out, Toast.LENGTH_LONG).show());
+        }, "hold-status").start());
+        actionCard(box, "Не экономить батарею", "Белый список простоя для этого пакета и для пакетов из списка выше.", () -> {
+            prefs.edit().putString("a11y_comps", String.valueOf(field.getText())).apply();
+            new Thread(() -> {
+                String out = HoldA11y.battery(GrantActivity.this);
+                runOnUiThread(() -> Toast.makeText(this, out == null ? "Root не ответил." : "Экономия снята.", Toast.LENGTH_LONG).show());
+            }, "hold-battery").start();
+        });
     }
 
     private void actionCard(LinearLayout box, String title, String about, Runnable run) {

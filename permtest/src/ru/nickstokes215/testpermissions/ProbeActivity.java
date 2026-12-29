@@ -305,28 +305,10 @@ public final class ProbeActivity extends Activity {
         TextView title = line("Порядок сегментов", 22, true, 0xFFFFFFFF);
         title.setGravity(android.view.Gravity.CENTER);
         box.addView(title);
-        box.addView(line("«Выше» и «Ниже» меняют местами. После смены экран открывается заново, тексты и кнопки не теряются.", 14, false, 0xFFB5B5B5));
+        box.addView(line("Зажми ⋮⋮ и перетащи. Меню не закрывается, пока не нажмёшь «Закрыть». Тогда экран соберётся в новом порядке.", 14, false, 0xFFB5B5B5));
         java.util.ArrayList<String> order = segmentOrder();
         for (int i = 0; i < order.size(); i++) {
-            final int index = i;
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(6), 0, 0);
-            TextView name = line(segmentName(order.get(i)), 16, false, 0xFFFFFFFF);
-            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            Button up = button("Выше");
-            up.setEnabled(i > 0);
-            up.setOnClickListener(v -> moveSegment(index, -1, dialog));
-            Button down = button("Ниже");
-            down.setEnabled(i < order.size() - 1);
-            down.setOnClickListener(v -> moveSegment(index, 1, dialog));
-            row.addView(up);
-            LinearLayout.LayoutParams downLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            downLp.leftMargin = dp(8);
-            row.addView(down, downLp);
-            box.addView(row);
+            box.addView(orderRow(order.get(i), box));
         }
         Button reset = button("Вернуть порядок по умолчанию");
         reset.setOnClickListener(v -> {
@@ -336,11 +318,74 @@ public final class ProbeActivity extends Activity {
         });
         box.addView(reset);
         Button close = button("Закрыть");
-        close.setOnClickListener(v -> dialog.dismiss());
+        close.setOnClickListener(v -> {
+            dialog.dismiss();
+            recreate();
+        });
         box.addView(close);
         scroll.addView(box);
         dialog.setContentView(scroll);
         dialog.show();
+    }
+
+    private LinearLayout orderRow(String id, LinearLayout box) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(8), 0, dp(8));
+        row.setTag(id);
+        TextView handle = line("⋮⋮", 20, true, 0xFFB5B5B5);
+        handle.setPadding(dp(4), 0, dp(12), 0);
+        handle.setOnLongClickListener(v -> {
+            row.startDragAndDrop(android.content.ClipData.newPlainText("id", id),
+                    new android.view.View.DragShadowBuilder(row), id, 0);
+            return true;
+        });
+        row.addView(handle);
+        row.addView(line(segmentName(id), 16, false, 0xFFFFFFFF),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.setOnDragListener((v, event) -> {
+            int action = event.getAction();
+            if (action == android.view.DragEvent.ACTION_DRAG_STARTED) {
+                return event.getLocalState() instanceof String;
+            }
+            if (action == android.view.DragEvent.ACTION_DRAG_ENTERED) {
+                v.setAlpha(0.45f);
+                return true;
+            }
+            if (action == android.view.DragEvent.ACTION_DRAG_EXITED
+                    || action == android.view.DragEvent.ACTION_DRAG_ENDED) {
+                v.setAlpha(1f);
+                return true;
+            }
+            if (action == android.view.DragEvent.ACTION_DROP) {
+                String from = String.valueOf(event.getLocalState());
+                android.view.View fromView = box.findViewWithTag(from);
+                if (fromView == null || from.equals(id)) {
+                    return true;
+                }
+                int index = box.indexOfChild(row);
+                box.removeView(fromView);
+                box.addView(fromView, Math.max(0, Math.min(index, box.getChildCount())));
+                saveOrderFrom(box);
+                return true;
+            }
+            return false;
+        });
+        return row;
+    }
+
+    private void saveOrderFrom(LinearLayout box) {
+        java.util.ArrayList<String> order = new java.util.ArrayList<String>();
+        for (int i = 0; i < box.getChildCount(); i++) {
+            Object tag = box.getChildAt(i).getTag();
+            if (tag instanceof String) {
+                order.add((String) tag);
+            }
+        }
+        if (!order.isEmpty()) {
+            saveSegmentOrder(order);
+        }
     }
 
     private void moveSegment(int index, int dir, Dialog dialog) {
@@ -375,16 +420,44 @@ public final class ProbeActivity extends Activity {
 
     /** Две кнопки в одной строке. Длинная подпись переносится, а не выталкивает соседнюю за край. */
     private void pair(LinearLayout root, Button left, Button right) {
-        left.setTextSize(14);
-        right.setTextSize(14);
+        left.setTextSize(13);
+        right.setTextSize(13);
+        left.setMinHeight(dp(48));
+        right.setMinHeight(dp(48));
+        left.setGravity(android.view.Gravity.CENTER);
+        right.setGravity(android.view.Gravity.CENTER);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        left.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        left.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         rightLp.leftMargin = dp(8);
         right.setLayoutParams(rightLp);
         row.addView(left);
         row.addView(right);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = dp(4);
+        root.addView(row, rowLp);
+    }
+
+    /** Три одинаковые кнопки в одной строке. */
+    private void triple(LinearLayout root, Button a, Button b, Button c) {
+        Button[] all = {a, b, c};
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < all.length; i++) {
+            all[i].setTextSize(12);
+            all[i].setMinHeight(dp(48));
+            all[i].setGravity(android.view.Gravity.CENTER);
+            all[i].setSingleLine(false);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            if (i > 0) {
+                lp.leftMargin = dp(6);
+            }
+            all[i].setLayoutParams(lp);
+            row.addView(all[i]);
+        }
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rowLp.topMargin = dp(4);
@@ -1472,13 +1545,12 @@ public final class ProbeActivity extends Activity {
         }
         toastBody = field("Проверка тоста", "Текст тоста");
         root.addView(toastBody);
-        pair(root,
+        triple(root,
                 requestButton("Короткий", v -> showProbeToast(false, 1, 0)),
-                requestButton("Длинный", v -> showProbeToast(true, 1, 0)));
-        pair(root,
-                requestButton("Три подряд", v -> showProbeToast(false, 3, 0)),
-                requestButton("Сверху", v -> showProbeToast(true, 1, android.view.Gravity.TOP)));
-        pair(root,
+                requestButton("Длинный", v -> showProbeToast(true, 1, 0)),
+                requestButton("Три подряд", v -> showProbeToast(false, 3, 0)));
+        triple(root,
+                requestButton("Сверху", v -> showProbeToast(true, 1, android.view.Gravity.TOP)),
                 requestButton("По центру", v -> showProbeToast(true, 1, android.view.Gravity.CENTER)),
                 requestButton("Снизу", v -> showProbeToast(false, 1, android.view.Gravity.BOTTOM)));
         mount(page, root);
@@ -2162,6 +2234,14 @@ public final class ProbeActivity extends Activity {
                 new android.app.AlertDialog.Builder(this)
                         .setTitle("Снимок устройства")
                         .setView(scroll)
+                        .setNeutralButton("Скопировать", (d, w) -> {
+                            android.content.ClipboardManager clipboard =
+                                    (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                            if (clipboard != null) {
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("snapshot", shown.toString()));
+                                Toast.makeText(this, "Снимок скопирован.", Toast.LENGTH_SHORT).show();
+                            }
+                        })
                         .setPositiveButton("Закрыть", null)
                         .show();
             });
@@ -2236,6 +2316,7 @@ public final class ProbeActivity extends Activity {
         pair(root,
                 requestButton("Проверить LSPosed", v -> pingLsp()),
                 requestButton("Перезапустить SystemUI", v -> restartSystemUi()));
+        root.addView(requestButton("Скопировать отчёт", v -> copyLspReport()));
         mount(page, root);
     }
 
@@ -2319,6 +2400,29 @@ public final class ProbeActivity extends Activity {
         }
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("root", text));
         rootDetail.setText(text.equals("Отчёт ещё не собран.") ? text : text + "\n\nСкопировано.");
+    }
+
+    private void copyLspReport() {
+        StringBuilder text = new StringBuilder();
+        boolean alive = false;
+        int api = -1;
+        try {
+            alive = LspStatus.isSelfHooked();
+            api = LspStatus.getXposedApiVersion();
+        } catch (Throwable ignored) {
+        }
+        text.append(alive ? "Модуль LSPosed: активен (API " + api + ")" : "Модуль LSPosed: не активен");
+        if (lspLog != null && lspLog.getText() != null) {
+            text.append('\n').append(lspLog.getText());
+        }
+        android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("lsposed", text.toString()));
+        }
+        if (lspLog != null) {
+            lspLog.setText(text + "\n\nСкопировано.");
+        }
     }
 
     private void pingLsp() {
@@ -2971,26 +3075,39 @@ public final class ProbeActivity extends Activity {
             }
             return;
         }
-        String[] array = perms.toArray(new String[perms.size()]);
-        Intent modern = new Intent("android.health.connect.action.REQUEST_PERMISSIONS");
-        modern.putExtra("android.health.connect.extra.PERMISSIONS", array);
-        modern.putExtra("android.health.connect.extra.REQUEST_PERMISSIONS_STRING_ARRAY", array);
-        modern.putStringArrayListExtra("androidx.health.extra.PERMISSIONS", perms);
-        try {
-            startActivityForResult(modern, 79);
-            return;
-        } catch (Throwable ignored) {
-        }
-        Intent legacy = new Intent("androidx.health.ACTION_REQUEST_PERMISSIONS");
-        legacy.putStringArrayListExtra("androidx.health.extra.PERMISSIONS", perms);
-        try {
-            startActivityForResult(legacy, 79);
-        } catch (Throwable t) {
-            Toast.makeText(this, "Окно Health Connect не открылось. Права шагов, пульса и тренировок в манифесте есть.", Toast.LENGTH_LONG).show();
-            if (fromChain) {
-                handler.post(this::askStep);
+        Toast.makeText(this, "Пробую выдать шаги, пульс и тренировки через root, без экрана «Требуется обновление».", Toast.LENGTH_SHORT).show();
+        final boolean chain = fromChain;
+        new Thread(() -> {
+            StringBuilder script = new StringBuilder("set +e\n");
+            for (int i = 0; i < perms.size(); i++) {
+                script.append("pm grant ").append(getPackageName()).append(' ').append(perms.get(i)).append('\n');
             }
-        }
+            script.append("echo HEALTH_DONE\n");
+            String out = runSu(script.toString(), 20);
+            boolean ok = out != null && out.contains("HEALTH_DONE");
+            int left = 0;
+            for (int i = 0; i < perms.size(); i++) {
+                if (checkSelfPermission(perms.get(i)) != PackageManager.PERMISSION_GRANTED) {
+                    left++;
+                }
+            }
+            final int missing = left;
+            runOnUiThread(() -> {
+                if (missing == 0) {
+                    Toast.makeText(this, "Здоровье выдано через root. Экран обновления не открывался.", Toast.LENGTH_LONG).show();
+                    if (chain) {
+                        handler.post(this::askStep);
+                    }
+                    return;
+                }
+                Toast.makeText(this, "Root не записал "
+                        + missing
+                        + " права. Экран «Требуется обновление» — это само «Здоровье и спорт», оно не пускает сторонний пакет, пока идёт его бета. Открывать его снова не буду.", Toast.LENGTH_LONG).show();
+                if (chain) {
+                    handler.post(this::askStep);
+                }
+            });
+        }, "health-root").start();
     }
 
     private static boolean inFront;
