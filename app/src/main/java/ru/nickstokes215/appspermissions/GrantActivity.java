@@ -358,15 +358,6 @@ public final class GrantActivity extends Activity {
         actions.addView(run, half);
         actions.addView(clear, halfGap);
         controls.addView(actions);
-        Button revoke = warn(getString(R.string.revoke_all));
-        revoke.setOnClickListener(v -> confirmRevoke());
-        LinearLayout.LayoutParams revokeLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        revokeLp.topMargin = dp(4);
-        controls.addView(revoke, revokeLp);
-        TextView revokeHint = text(getString(R.string.revoke_hint), 13, false, Look.muted);
-        revokeHint.setPadding(0, dp(6), 0, dp(6));
-        controls.addView(revokeHint);
 
         list = new ListView(this);
         list.setDividerHeight(0);
@@ -462,6 +453,15 @@ public final class GrantActivity extends Activity {
                 : Math.max(dp(440), (int) (getResources().getDisplayMetrics().heightPixels * 0.62f));
         controls.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listH));
         rollOwn(list);
+        Button revoke = warn(getString(R.string.revoke_all));
+        revoke.setOnClickListener(v -> confirmRevoke());
+        LinearLayout.LayoutParams revokeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        revokeLp.topMargin = dp(8);
+        controls.addView(revoke, revokeLp);
+        TextView revokeHint = text(getString(R.string.revoke_hint), 13, false, Look.muted);
+        revokeHint.setPadding(0, dp(6), 0, dp(6));
+        controls.addView(revokeHint);
 
         LinearLayout diagBox = buildDiagnostics();
         if (wide) {
