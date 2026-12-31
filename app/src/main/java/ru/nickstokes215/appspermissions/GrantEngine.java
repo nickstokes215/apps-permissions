@@ -99,37 +99,136 @@ public final class GrantEngine {
         return out;
     }
 
-    public static String front() {
-        String out = RootShell.exec(
-                "dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity|realActivity' | head -n 16\n"
-                        + "dumpsys activity top 2>/dev/null | head -n 40\n"
-                        + "dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp|mObscuringWindow' | head -n 8\n"
-                        + "exit 0\n", 8);
-        if (out == null) {
-            return "";
+    /** Пакет и пользователь, которые сейчас под шторкой. user 0, если дамп пользователя не отдал. */
+    public static final class Sight {
+        public final String pkg;
+        public final int user;
+
+        public Sight(String pkg, int user) {
+            this.pkg = pkg == null ? "" : pkg;
+            this.user = user;
         }
-        java.util.regex.Matcher match = java.util.regex.Pattern
-                .compile("([a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z0-9_]+)+)/")
-                .matcher(out);
-        while (match.find()) {
-            String pkg = match.group(1);
-            if (!shade(pkg)) {
-                return pkg;
-            }
-        }
-        return "";
     }
 
-    /** Шторка, лаунчер и сам модуль — не то приложение, которое осталось за шторой. */
+    public static String front() {
+        return sight().pkg;
+    }
+
+    /**
+     * Пока шторка открыта, фокус окна — SystemUI, а приложение под ней лежит в mFocusedApp.
+     * topResumedActivity берётся только если фокуса нет. История задач (realActivity) не читается:
+     * первая строка полного дампа часто чужой старый пакет.
+     */
+    public static Sight sight() {
+        String out = RootShell.exec(
+                "dumpsys window 2>/dev/null | grep -E 'mCurrentFocus=|mFocusedApp=' | head -n 20\n"
+                        + "echo '---S---'\n"
+                        + "dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity=|mResumedActivity:' | head -n 10\n"
+                        + "exit 0\n", 8);
+        if (out == null || out.length() == 0) {
+            return new Sight("", 0);
+        }
+        int cut = out.indexOf("---S---");
+        String wins = cut >= 0 ? out.substring(0, cut) : out;
+        String acts = cut >= 0 ? out.substring(cut + 7) : "";
+        boolean shadeUp = false;
+        Sight focus = null;
+        Sight under = null;
+        String[] wlines = wins.split("\n");
+        for (int i = 0; i < wlines.length; i++) {
+            String line = wlines[i];
+            if (line.contains("mCurrentFocus")
+                    && (line.contains("systemui") || line.contains("NotificationShade") || line.contains("StatusBar"))) {
+                shadeUp = true;
+            }
+            Sight hit = readPkg(line);
+            if (hit == null) {
+                continue;
+            }
+            if (line.contains("mCurrentFocus")) {
+                if (focus == null) {
+                    focus = hit;
+                }
+            } else if (under == null) {
+                under = hit;
+            }
+        }
+        Sight top = null;
+        Sight resumed = null;
+        String[] alines = acts.split("\n");
+        for (int i = 0; i < alines.length; i++) {
+            String line = alines[i];
+            Sight hit = readPkg(line);
+            if (hit == null) {
+                continue;
+            }
+            if (line.contains("topResumedActivity")) {
+                if (top == null) {
+                    top = hit;
+                }
+            } else if (resumed == null) {
+                resumed = hit;
+            }
+        }
+        if (shadeUp && under != null) {
+            return under;
+        }
+        if (focus != null) {
+            return focus;
+        }
+        if (under != null) {
+            return under;
+        }
+        if (top != null) {
+            return top;
+        }
+        if (resumed != null) {
+            return resumed;
+        }
+        return new Sight("", 0);
+    }
+
+    private static final java.util.regex.Pattern SIGHT = java.util.regex.Pattern.compile(
+            "\\bu(\\d+)\\s+([a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z0-9_]+)+)/");
+    private static final java.util.regex.Pattern SIGHT_BARE = java.util.regex.Pattern.compile(
+            "([a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z0-9_]+)+)/");
+
+    private static Sight readPkg(String line) {
+        if (line == null) {
+            return null;
+        }
+        java.util.regex.Matcher match = SIGHT.matcher(line);
+        if (match.find()) {
+            String pkg = match.group(2);
+            if (shade(pkg)) {
+                return null;
+            }
+            int user = 0;
+            try {
+                user = Integer.parseInt(match.group(1));
+            } catch (Throwable ignored) {
+            }
+            return new Sight(pkg, user);
+        }
+        java.util.regex.Matcher bare = SIGHT_BARE.matcher(line);
+        if (!bare.find()) {
+            return null;
+        }
+        String pkg = bare.group(1);
+        if (shade(pkg)) {
+            return null;
+        }
+        return new Sight(pkg, 0);
+    }
+
+    /** Шторка и сам модуль. Лаунчер не выкидываем: если под шторкой домашний экран, он и есть цель. */
     private static boolean shade(String pkg) {
         if (pkg == null) {
             return true;
         }
         return "android".equals(pkg)
                 || "ru.nickstokes215.appspermissions".equals(pkg)
-                || pkg.startsWith("com.android.systemui")
-                || pkg.startsWith("com.oplus.systemui")
-                || pkg.contains("launcher");
+                || pkg.contains("systemui");
     }
 
     public static boolean listed(Context context, String pkg) {

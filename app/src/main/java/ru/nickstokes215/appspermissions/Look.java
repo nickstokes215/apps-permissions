@@ -21,6 +21,8 @@ public final class Look {
     public static int ink = 0xFF111111;
     public static int mark = 0xFF2A1216;
     public static int chip = 0xFF1A1A1A;
+    public static android.graphics.Typeface face = android.graphics.Typeface.SANS_SERIF;
+    public static float fontScale = 1f;
 
     private Look() {
     }
@@ -66,14 +68,15 @@ public final class Look {
             chip = 0xFF1A1A1A;
         }
         paintDynamic(context, useLight);
+        paintFont(context);
     }
 
-    /** Material You: роли accent и neutral с обоев. Тумблер по умолчанию включён. */
+    /** Material You: роли accent и neutral с обоев. По умолчанию выключено. */
     private static void paintDynamic(Context context, boolean useLight) {
         if (context == null || android.os.Build.VERSION.SDK_INT < 31) {
             return;
         }
-        if ("0".equals(TargetStore.get(context, "theme_dynamic", "1"))) {
+        if ("0".equals(TargetStore.get(context, "theme_dynamic", "0"))) {
             return;
         }
         if (useLight) {
@@ -105,6 +108,28 @@ public final class Look {
         }
         paper = card;
         ink = text;
+    }
+
+    /** Семейство и масштаб. По умолчанию обычный гротеск, без увеличения. */
+    private static void paintFont(Context context) {
+        String fam = context == null ? "sans" : TargetStore.get(context, "font_family", "sans");
+        if ("serif".equals(fam)) {
+            face = android.graphics.Typeface.SERIF;
+        } else if ("mono".equals(fam)) {
+            face = android.graphics.Typeface.MONOSPACE;
+        } else {
+            face = android.graphics.Typeface.SANS_SERIF;
+        }
+        String size = context == null ? "m" : TargetStore.get(context, "font_scale", "m");
+        if ("s".equals(size)) {
+            fontScale = 0.85f;
+        } else if ("l".equals(size)) {
+            fontScale = 1.18f;
+        } else if ("xl".equals(size)) {
+            fontScale = 1.36f;
+        } else {
+            fontScale = 1f;
+        }
     }
 
     private static int tone(Context context, String name, int fallback) {

@@ -6,6 +6,7 @@ import android.app.Dialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Window;
@@ -57,6 +58,23 @@ import java.util.ArrayList;
  */
 public final class ProbeActivity extends Activity {
 
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(wrapLang(base));
+    }
+
+    /** Русский по умолчанию. Английский — только если выбран в сегменте языка. */
+    private static android.content.Context wrapLang(android.content.Context base) {
+        android.content.SharedPreferences prefs = base.getSharedPreferences("probe", MODE_PRIVATE);
+        String lang = prefs.getString("lang_mode", "ru");
+        android.content.res.Configuration config = new android.content.res.Configuration(
+                base.getResources().getConfiguration());
+        if (!"system".equals(lang)) {
+            config.setLocale("en".equals(lang) ? java.util.Locale.ENGLISH : new java.util.Locale("ru"));
+        }
+        return base.createConfigurationContext(config);
+    }
+
     private static final int ASK = 7;
     private static final int GREEN = 0xFF7DCEA0;
     private static final int RED = 0xFFE74C3C;
@@ -97,13 +115,12 @@ public final class ProbeActivity extends Activity {
         root.addView(title);
         boolean detailed = detailed();
         TextView lead = line(detailed
-                ? "Пакет ru.nickstokes215.testpermissions, версия 1.27. Стенд читает, что система записала этому пакету, и умеет сам пройти диалоги. Зелёное — запись принята и этот экран её увидел. Красное — отказ в том, что пакет просит диалогом, appops или pm grant. Серое «подпись» — право лежит в манифесте, прошивка обычному пакету его не сохраняет. Жёлтое — режим объявлен, экран его не читает. Серое и жёлтое в отказы не входят. ADD_VOICEMAIL синий: это право оператора. «Запросить все» открывает по очереди каждый диалог опасных прав, группа за группой, затем через root пишет шаги, пульс и тренировки. Экран «Требуется обновление» у «Здоровья и спорта» не открывается: пока контроллер в бете, он не принимает сторонний пакет. Экраны спецдоступа и VPN остаются на своих кнопках. Сегмент «Фоновая активность» проверяет службы, будильник, корзину, полный экран, буфер, оверлей и датчики на практике."
-                : Tr.t("Пакет ru.nickstokes215.testpermissions, версия 1.27. Зелёное — принято. Красное — отказ. Серое — подпись. «Запросить все» идёт по диалогам, потом шаги, пульс и тренировки через root."),
+                ? Tr.t("Зелёное — запись принята. Красное — отказ. Серое «подпись» — право в манифесте, прошивка его обычному пакету не сохраняет. Жёлтое — режим объявлен, экран его не читает. Полное описание, версия и ссылка — в блоке «О приложении» в самом низу.")
+                : Tr.t("Зелёное — принято. Красное — отказ. Серое — подпись. Описание и ссылка — внизу, в «О приложении»."),
                 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
         root.addView(modeRow(detailed));
-        root.addView(themeRow());
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         Button ask = button(Tr.t("Запросить все"));
@@ -132,6 +149,7 @@ public final class ProbeActivity extends Activity {
         Fold fold = Fold.read(this);
         boolean split = fold.sideBySide() || fold.stacked();
         placeSegments(segments, split ? side : null, detailed);
+        addAbout(split ? side : segments, detailed);
         if (!split) {
             root.addView(segments);
             root.addView(side);
@@ -229,7 +247,7 @@ public final class ProbeActivity extends Activity {
     }
 
     private static final String[] SEGMENT_IDS = {
-            "root", "lsp", "calls", "speed", "cast", "notes", "toasts", "shot", "asks", "links", "detail", "live", "canary", "install"
+            "notes", "look", "lang", "root", "lsp", "calls", "speed", "cast", "toasts", "shot", "asks", "links", "detail", "live", "canary", "install"
     };
 
     private void placeSegments(LinearLayout host, LinearLayout side, boolean detailed) {
@@ -252,6 +270,10 @@ public final class ProbeActivity extends Activity {
                 addCast(target, detailed);
             } else if ("notes".equals(id)) {
                 addNotes(target, detailed);
+            } else if ("look".equals(id)) {
+                addLookSeg(target, detailed);
+            } else if ("lang".equals(id)) {
+                addLangSeg(target, detailed);
             } else if ("toasts".equals(id)) {
                 addToasts(target, detailed);
             } else if ("shot".equals(id)) {
@@ -315,6 +337,16 @@ public final class ProbeActivity extends Activity {
         if (!order.contains("install")) {
             order.add("install");
         }
+        if (!getSharedPreferences("probe", MODE_PRIVATE).getBoolean("order_look_v2", false)) {
+            order.remove("notes");
+            order.remove("look");
+            order.remove("lang");
+            order.add(0, "notes");
+            order.add(1, "look");
+            order.add(2, "lang");
+            saveSegmentOrder(order);
+            getSharedPreferences("probe", MODE_PRIVATE).edit().putBoolean("order_look_v2", true).apply();
+        }
         return order;
     }
 
@@ -334,6 +366,8 @@ public final class ProbeActivity extends Activity {
         if ("speed".equals(id)) return Tr.t("Скорость сети");
         if ("cast".equals(id)) return Tr.t("Трансляция экрана");
         if ("notes".equals(id)) return Tr.t("Уведомления");
+        if ("look".equals(id)) return Tr.t("Оформление");
+        if ("lang".equals(id)) return Tr.t("Язык");
         if ("toasts".equals(id)) return Tr.t("Toast-уведомления");
         if ("shot".equals(id)) return Tr.t("Снимок устройства");
         if ("asks".equals(id)) return Tr.t("Запросы по одному");
@@ -372,18 +406,36 @@ public final class ProbeActivity extends Activity {
             box.addView(orderRow(order.get(i), box));
         }
         Button reset = button(Tr.t("Вернуть порядок по умолчанию"));
+        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        resetLp.topMargin = dp(16);
         reset.setOnClickListener(v -> {
             getSharedPreferences("probe", MODE_PRIVATE).edit().remove("segment_order").apply();
-            dialog.dismiss();
-            recreate();
+            for (int i = box.getChildCount() - 1; i >= 0; i--) {
+                if (box.getChildAt(i).getTag() instanceof String) {
+                    box.removeViewAt(i);
+                }
+            }
+            java.util.ArrayList<String> fresh = segmentOrder();
+            int at = box.indexOfChild(reset);
+            if (at < 0) {
+                at = box.getChildCount();
+            }
+            for (int i = 0; i < fresh.size(); i++) {
+                box.addView(orderRow(fresh.get(i), box), at + i);
+            }
+            Toast.makeText(this, Tr.t("Порядок сброшен"), Toast.LENGTH_SHORT).show();
         });
-        box.addView(reset);
+        box.addView(reset, resetLp);
         Button close = button(Tr.t("Закрыть"));
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        closeLp.topMargin = dp(12);
         close.setOnClickListener(v -> {
             dialog.dismiss();
             recreate();
         });
-        box.addView(close);
+        box.addView(close, closeLp);
         scroll.addView(box);
         dialog.setContentView(scroll);
         dialog.show();
@@ -1509,11 +1561,7 @@ public final class ProbeActivity extends Activity {
             getSharedPreferences("probe", MODE_PRIVATE).edit().putString("mode", "detail").apply();
             recreate();
         });
-        if (!detailed) {
-            simple.setEnabled(false);
-        } else {
-            full.setEnabled(false);
-        }
+        markMode(detailed ? full : simple);
         row.addView(simple, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         gap.leftMargin = dp(8);
@@ -1521,10 +1569,140 @@ public final class ProbeActivity extends Activity {
         return row;
     }
 
-    /** Системная, светлая, тёмная и тумблер Material You. Хранится в probe, по умолчанию системная и динамическая. */
+    private void markMode(Button chosen) {
+        chosen.setTextColor(Look.onAccent);
+        GradientDrawable mark = new GradientDrawable();
+        mark.setColor(Look.accent);
+        mark.setCornerRadius(dp(16));
+        chosen.setBackground(mark);
+    }
+
+    private void addLookSeg(LinearLayout page, boolean detailed) {
+        LinearLayout root = openSegment(Tr.t("Оформление"));
+        if (detailed) {
+            root.addView(line(Tr.t("Системная тема повторяет тёмную или светлую схему Android. Светлая и тёмная фиксируют палитру этого стенда и не следуют за шторкой. Material You берёт цвета с обоев и по умолчанию выключен: без него остаются чёрный, белый и красный. Шрифт меняет подписи стенда. Журнал root остаётся моноширинным."), 14, false, 0xFFB5B5B5));
+        } else {
+            root.addView(line(Tr.t("Тема, цвета с обоев и шрифт. Material You по умолчанию выключен."), 14, false, 0xFFB5B5B5));
+        }
+        root.addView(themeRow());
+        android.content.SharedPreferences prefs = getSharedPreferences("probe", MODE_PRIVATE);
+        root.addView(line(Tr.t("Шрифт"), 15, true, 0xFFFFFFFF));
+        root.addView(choiceProbe(new String[] {"sans", "serif", "mono"}, new String[] {
+                Tr.t("Гротеск"), Tr.t("Антиква"), Tr.t("Моно")
+        }, prefs.getString("font_family", "sans"), "font_family"));
+        root.addView(choiceProbe(new String[] {"s", "m", "l", "xl"}, new String[] {
+                Tr.t("Мелкий"), Tr.t("Обычный"), Tr.t("Крупный"), Tr.t("Очень крупный")
+        }, prefs.getString("font_scale", "m"), "font_scale"));
+        mount(page, root);
+    }
+
+    private void addLangSeg(LinearLayout page, boolean detailed) {
+        LinearLayout root = openSegment(Tr.t("Язык"));
+        if (detailed) {
+            root.addView(line(Tr.t("Русский стоит по умолчанию, даже если система на английском. English переводит подписи кнопок и пояснения. Имена прав, пакеты, команды root и протокол OxygenOS не переводятся: по ним стенд узнаёт ответ системы."), 14, false, 0xFFB5B5B5));
+        } else {
+            root.addView(line(Tr.t("Русский по умолчанию. English — перевод подписей."), 14, false, 0xFFB5B5B5));
+        }
+        android.content.SharedPreferences prefs = getSharedPreferences("probe", MODE_PRIVATE);
+        root.addView(choiceProbe(new String[] {"ru", "en"}, new String[] {
+                "Русский", "English"
+        }, prefs.getString("lang_mode", "ru"), "lang_mode"));
+        mount(page, root);
+    }
+
+    private LinearLayout choiceProbe(String[] values, String[] labels, String current, String key) {
+        android.content.SharedPreferences prefs = getSharedPreferences("probe", MODE_PRIVATE);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(6), 0, 0);
+        for (int i = 0; i < values.length; i++) {
+            final String value = values[i];
+            Button choice = button(labels[i]);
+            if (value.equals(current)) {
+                markMode(choice);
+            }
+            choice.setOnClickListener(v -> {
+                if (value.equals(prefs.getString(key, ""))) {
+                    return;
+                }
+                prefs.edit().putString(key, value).apply();
+                recreate();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) {
+                lp.leftMargin = dp(6);
+            }
+            row.addView(choice, lp);
+        }
+        return row;
+    }
+
+    private void addAbout(LinearLayout page, boolean detailed) {
+        LinearLayout root = openSegment(Tr.t("О приложении"));
+        TextView name = line(Tr.t("Тестовое приложение"), 22, true, 0xFFFFFFFF);
+        name.setGravity(android.view.Gravity.CENTER);
+        root.addView(name);
+        TextView ver = line(Tr.t("Версия ") + versionName(), 16, false, 0xFFB5B5B5);
+        ver.setGravity(android.view.Gravity.CENTER);
+        root.addView(ver);
+        root.addView(linkLine(Tr.t("Ссылка: "), "GitHub", "https://github.com/nickstokes215/apps-permissions"));
+        TextView author = line(Tr.t("Автор: Константин Смирнов"), 15, false, 0xFFB5B5B5);
+        author.setGravity(android.view.Gravity.CENTER);
+        author.setPadding(0, dp(6), 0, dp(8));
+        root.addView(author);
+        root.addView(line(detailed
+                ? Tr.t("Стенд читает, что система записала пакету ru.nickstokes215.testpermissions, и умеет сам пройти диалоги. Зелёное — запись принята и этот экран её увидел. Красное — отказ в том, что пакет просит диалогом, appops или pm grant. Серое «подпись» — право лежит в манифесте, прошивка обычному пакету его не сохраняет. Жёлтое — режим объявлен, экран его не читает. Серое и жёлтое в отказы не входят. ADD_VOICEMAIL синий: это право оператора. «Запросить все» открывает по очереди каждый диалог опасных прав, затем через root пишет шаги, пульс и тренировки. Экраны спецдоступа и VPN остаются на своих кнопках. Сегмент «Фоновая активность» проверяет службы, будильник, корзину, полный экран, буфер, оверлей и датчики на практике. Права сам стенд никому не раздаёт.")
+                : Tr.t("Стенд проверяет, что система записала этому пакету. Права никому не раздаёт. «Запросить все» идёт по диалогам, потом шаги, пульс и тренировки через root."),
+                14, false, 0xFFB5B5B5));
+        mount(page, root);
+    }
+
+    private String versionName() {
+        try {
+            String name = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            if (name != null && name.length() > 0) {
+                return name;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "1.27";
+    }
+
+    private TextView linkLine(String prefix, String word, String url) {
+        TextView view = new TextView(this);
+        view.setGravity(android.view.Gravity.CENTER);
+        view.setTextSize(16 * Look.fontScale);
+        view.setTextColor(Look.text);
+        view.setPadding(0, dp(8), 0, 0);
+        String full = prefix + word;
+        android.text.SpannableString span = new android.text.SpannableString(full);
+        int start = prefix.length();
+        span.setSpan(new android.text.style.UnderlineSpan(), start, full.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.setSpan(new android.text.style.ClickableSpan() {
+            @Override
+            public void onClick(android.view.View widget) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Throwable t) {
+                    Toast.makeText(ProbeActivity.this, Tr.t("Ссылка не открылась"), Toast.LENGTH_SHORT).show();
+                }
+            }
+
+            @Override
+            public void updateDrawState(android.text.TextPaint paint) {
+                paint.setColor(Look.accent);
+                paint.setUnderlineText(true);
+            }
+        }, start, full.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        view.setText(span);
+        view.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+        return view;
+    }
+
+    /** Системная, светлая, тёмная и тумблер Material You. По умолчанию тёмная, без динамических цветов. */
     private LinearLayout themeRow() {
         android.content.SharedPreferences prefs = getSharedPreferences("probe", MODE_PRIVATE);
-        String mode = prefs.getString("theme_mode", "system");
+        String mode = prefs.getString("theme_mode", "dark");
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
         LinearLayout row = new LinearLayout(this);
@@ -1542,7 +1720,7 @@ public final class ProbeActivity extends Activity {
                 choice.setBackground(mark);
             }
             choice.setOnClickListener(v -> {
-                if (value.equals(prefs.getString("theme_mode", "system"))) {
+                if (value.equals(prefs.getString("theme_mode", "dark"))) {
                     return;
                 }
                 prefs.edit().putString("theme_mode", value).apply();
@@ -1558,7 +1736,7 @@ public final class ProbeActivity extends Activity {
         Switch dynamic = new Switch(this);
         dynamic.setText(Tr.t("Динамические цвета Material You"));
         dynamic.setTextColor(Look.text);
-        dynamic.setChecked(prefs.getBoolean("theme_dynamic", true));
+        dynamic.setChecked(prefs.getBoolean("theme_dynamic", false));
         dynamic.setOnCheckedChangeListener((button, checked) -> {
             prefs.edit().putBoolean("theme_dynamic", checked).apply();
             recreate();
@@ -1580,9 +1758,9 @@ public final class ProbeActivity extends Activity {
     private void addNotes(LinearLayout page, boolean detailed) {
         LinearLayout root = openSegment(Tr.t("Уведомления"));
         if (detailed) {
-            root.addView(line(Tr.t("Четыре отдельных канала, не один общий. «Сразу» — высокий приоритет, со звуком канала. «Тихий» — низкий приоритет, звук канала снят. «Постоянный» стоит флаг ongoing: смахнуть нельзя, пока уведомление не снимет это приложение. «С задержкой» ждёт число секунд из поля и срабатывает только пока процесс жив. Будильник, Job и точный Alarm не ставятся: если смахнуть приложение из недавних, отложенное не придёт. Пустой заголовок берёт «Проверка», пустой текст остаётся пустым. Сначала нужно право POST_NOTIFICATIONS, иначе кнопка спросит его и ничего не поставит. Канал создаётся в момент отправки, старый канал с тем же id система не переписывает."), 14, false, 0xFFB5B5B5));
+            root.addView(line(Tr.t("Здесь собираются все виды уведомлений, которые умеет поднять этот стенд, и тонкая настройка каждого. Канал создаётся заново под выбранные флаги: Android не даёт переписать звук уже созданного канала, поэтому смена тумблера — это новый канал, а не тишина «ничего не произошло». «Как настроено» берёт тумблеры ниже. «Тихое» глушит звук и вибрацию и ставит низкую важность. «Heads-up» — высокая важность, всплывает поверх. «Закреплённое» нельзя смахнуть, пока не нажмёшь «Убрать тестовые». «С кнопкой» добавляет действие, по нажатию тост. «С задержкой» ждёт секунды из поля и живёт только пока процесс жив: Job и точный будильник здесь не ставятся, их проверка в «Фоновой активности». «Все виды» ставит шесть разных уведомлений сразу. Пустой заголовок берёт «Проверка». Сначала нужно POST_NOTIFICATIONS, иначе кнопка спросит право и ничего не поставит. На заблокированном экране «Текст на блокировке» показывает текст, без него система прячет содержимое."), 14, false, 0xFFB5B5B5));
         } else {
-            root.addView(line(Tr.t("Сразу, тихий, постоянный и с задержкой. Поля — заголовок, текст и секунды."), 14, false, 0xFFB5B5B5));
+            root.addView(line(Tr.t("Тумблеры задают звук, вибрацию и вид. Кнопки ниже отправляют уведомление."), 14, false, 0xFFB5B5B5));
         }
         root.addView(line(Tr.t("Заголовок"), 15, true, 0xFFFFFFFF));
         noteTitle = field("", "Например: Проверка");
@@ -1591,33 +1769,109 @@ public final class ProbeActivity extends Activity {
         noteBody = field("", "Например: Тестовое уведомление");
         root.addView(noteBody);
         root.addView(line(Tr.t("Секунды"), 15, true, 0xFFFFFFFF));
-        noteDelay = field("", "Например: 5");
+        noteDelay = field("5", "Например: 5");
         root.addView(noteDelay);
+        noteSwitch(root, "note_sound", Tr.t("Звук"), true);
+        noteSwitch(root, "note_vibrate", Tr.t("Вибрация"), true);
+        noteSwitch(root, "note_lights", Tr.t("Индикатор"), false);
+        noteSwitch(root, "note_heads", Tr.t("Heads-up, высокая важность"), true);
+        noteSwitch(root, "note_ongoing", Tr.t("Не смахивать"), false);
+        noteSwitch(root, "note_action", Tr.t("Кнопка действия"), false);
+        noteSwitch(root, "note_public", Tr.t("Текст на блокировке"), true);
+        noteSwitch(root, "note_badge", Tr.t("Значок на иконке"), true);
         pair(root,
-                requestButton(Tr.t("Отправить сразу"), v -> postNote("tp_now", "Сразу", NotificationManager.IMPORTANCE_HIGH, false, 0)),
-                requestButton(Tr.t("Отправить тихий"), v -> postNote("tp_quiet", "Тихий", NotificationManager.IMPORTANCE_LOW, false, 0)));
+                requestButton(Tr.t("Как настроено"), v -> sendTuned(8801, false)),
+                requestButton(Tr.t("Тихое"), v -> sendPreset(8802, NotificationManager.IMPORTANCE_LOW, false, false, false, false)));
         pair(root,
-                requestButton(Tr.t("Отправить постоянный"), v -> postNote("tp_stay", "Постоянный", NotificationManager.IMPORTANCE_LOW, true, 0)),
-                requestButton(Tr.t("Отправить с задержкой"), v -> {
-                    int sec = 5;
-                    try {
-                        sec = Integer.parseInt(noteDelay.getText().toString().trim());
-                    } catch (Throwable ignored) {
-                    }
-                    if (sec < 1) {
-                        sec = 1;
-                    }
-                    if (sec > 600) {
-                        sec = 600;
-                    }
-                    final int wait = sec;
-                    Toast.makeText(this, Tr.t("Уведомление через ") + wait + Tr.t(" с"), Toast.LENGTH_SHORT).show();
-                    handler.postDelayed(() -> postNote("tp_delay", "С задержкой", NotificationManager.IMPORTANCE_DEFAULT, false, 0), wait * 1000L);
+                requestButton(Tr.t("Heads-up"), v -> sendPreset(8803, NotificationManager.IMPORTANCE_HIGH, false, true, true, false)),
+                requestButton(Tr.t("Закреплённое"), v -> sendPreset(8804, NotificationManager.IMPORTANCE_LOW, true, false, false, false)));
+        pair(root,
+                requestButton(Tr.t("С кнопкой"), v -> sendPreset(8805, NotificationManager.IMPORTANCE_DEFAULT, false, true, false, true)),
+                requestButton(Tr.t("С задержкой"), v -> {
+                    int sec = readDelay();
+                    Toast.makeText(this, Tr.t("Уведомление через ") + sec + Tr.t(" с"), Toast.LENGTH_SHORT).show();
+                    handler.postDelayed(() -> sendTuned(8806, false), sec * 1000L);
                 }));
+        pair(root,
+                requestButton(Tr.t("Все виды"), v -> sendAllKinds()),
+                requestButton(Tr.t("Убрать тестовые"), v -> cancelNotes()));
         mount(page, root);
     }
 
-    private void postNote(String channel, String channelName, int importance, boolean ongoing, int ignored) {
+    private void noteSwitch(LinearLayout root, String key, String label, boolean def) {
+        android.content.SharedPreferences prefs = getSharedPreferences("probe", MODE_PRIVATE);
+        Switch sw = new Switch(this);
+        sw.setText(label);
+        sw.setTextColor(Look.text);
+        sw.setTypeface(Look.face);
+        sw.setTextSize(15 * Look.fontScale);
+        sw.setChecked(prefs.getBoolean(key, def));
+        sw.setOnCheckedChangeListener((button, checked) -> prefs.edit().putBoolean(key, checked).apply());
+        sw.setPadding(0, dp(4), 0, dp(2));
+        root.addView(sw);
+    }
+
+    private boolean noteOn(String key, boolean def) {
+        return getSharedPreferences("probe", MODE_PRIVATE).getBoolean(key, def);
+    }
+
+    private int readDelay() {
+        int sec = 5;
+        try {
+            sec = Integer.parseInt(noteDelay.getText().toString().trim());
+        } catch (Throwable ignored) {
+        }
+        if (sec < 1) {
+            sec = 1;
+        }
+        if (sec > 600) {
+            sec = 600;
+        }
+        return sec;
+    }
+
+    private void sendTuned(int id, boolean silentToast) {
+        boolean heads = noteOn("note_heads", true);
+        postNote(id,
+                heads ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_LOW,
+                noteOn("note_ongoing", false),
+                noteOn("note_sound", true),
+                noteOn("note_vibrate", true),
+                noteOn("note_lights", false),
+                noteOn("note_action", false),
+                noteOn("note_public", true),
+                noteOn("note_badge", true),
+                silentToast);
+    }
+
+    private void sendPreset(int id, int importance, boolean ongoing, boolean sound, boolean vibrate, boolean action) {
+        postNote(id, importance, ongoing, sound, vibrate, false, action, true, true, false);
+    }
+
+    private void sendAllKinds() {
+        postNote(8811, NotificationManager.IMPORTANCE_HIGH, false, true, true, false, false, true, true, true);
+        postNote(8812, NotificationManager.IMPORTANCE_LOW, false, false, false, false, false, true, true, true);
+        postNote(8813, NotificationManager.IMPORTANCE_LOW, true, false, false, false, false, true, false, true);
+        postNote(8814, NotificationManager.IMPORTANCE_DEFAULT, false, true, false, false, true, true, true, true);
+        postNote(8815, NotificationManager.IMPORTANCE_HIGH, false, true, true, false, true, true, true, true);
+        postNote(8816, NotificationManager.IMPORTANCE_DEFAULT, false, false, true, true, false, false, true, true);
+        Toast.makeText(this, Tr.t("Поставлены все виды"), Toast.LENGTH_SHORT).show();
+    }
+
+    private void cancelNotes() {
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (nm == null) {
+            return;
+        }
+        int[] ids = {8801, 8802, 8803, 8804, 8805, 8806, 8811, 8812, 8813, 8814, 8815, 8816};
+        for (int i = 0; i < ids.length; i++) {
+            nm.cancel(ids[i]);
+        }
+        Toast.makeText(this, Tr.t("Тестовые уведомления сняты"), Toast.LENGTH_SHORT).show();
+    }
+
+    private void postNote(int id, int importance, boolean ongoing, boolean sound, boolean vibrate,
+                          boolean lights, boolean action, boolean publicLock, boolean badge, boolean quietToast) {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 9);
@@ -1628,10 +1882,26 @@ public final class ProbeActivity extends Activity {
         if (nm == null) {
             return;
         }
+        String channel = "tp" + id + "i" + importance
+                + (sound ? "s" : "q")
+                + (vibrate ? "v" : "n")
+                + (lights ? "l" : "d")
+                + (ongoing ? "o" : "x");
+        String channelName = (sound ? Tr.t("со звуком") : Tr.t("без звука"))
+                + (vibrate ? Tr.t(", вибрация") : "")
+                + (ongoing ? Tr.t(", закреплено") : "");
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel made = new NotificationChannel(channel, channelName, importance);
-            if (NotificationManager.IMPORTANCE_LOW == importance) {
+            if (!sound) {
                 made.setSound(null, null);
+            }
+            made.enableVibration(vibrate);
+            made.enableLights(lights);
+            made.setShowBadge(badge);
+            if (Build.VERSION.SDK_INT >= 29) {
+                made.setLockscreenVisibility(publicLock
+                        ? Notification.VISIBILITY_PUBLIC
+                        : Notification.VISIBILITY_SECRET);
             }
             nm.createNotificationChannel(made);
         }
@@ -1646,9 +1916,23 @@ public final class ProbeActivity extends Activity {
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setAutoCancel(!ongoing)
-                .setOngoing(ongoing);
-        nm.notify(channel.hashCode(), builder.build());
-        Toast.makeText(this, Tr.t("Уведомление поставлено в канал «") + channelName + "»", Toast.LENGTH_SHORT).show();
+                .setOngoing(ongoing)
+                .setVisibility(publicLock ? Notification.VISIBILITY_PUBLIC : Notification.VISIBILITY_SECRET);
+        if (vibrate) {
+            builder.setVibrate(new long[] {0, 180, 80, 180});
+        }
+        if (lights) {
+            builder.setLights(0xFFEB0028, 400, 400);
+        }
+        if (action) {
+            PendingIntent tap = PendingIntent.getActivity(this, id, new Intent(this, ProbeActivity.class),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            builder.addAction(new Notification.Action.Builder(null, Tr.t("Проверка"), tap).build());
+        }
+        nm.notify(id, builder.build());
+        if (!quietToast) {
+            Toast.makeText(this, Tr.t("Уведомление поставлено"), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void addToasts(LinearLayout page, boolean detailed) {
@@ -1879,37 +2163,37 @@ public final class ProbeActivity extends Activity {
                 () -> openSpecial("android.settings.TURN_SCREEN_ON_SETTINGS", true));
         catalog(root, compact, "Termux: RUN_COMMAND",
                 "Право com.termux.permission.RUN_COMMAND. Диалог рисует система, только когда Termux установлен и владеет этим правом. Строка уже лежит в манифесте этого пакета. Без Termux окна не будет, и это не отказ Android, а отсутствие владельца права. Модуль выдачи сам Termux не ставит.",
-                () -> askOwned("com.termux.permission.RUN_COMMAND", "Termux"));
+                () -> askOwned("com.termux.permission.RUN_COMMAND", "Termux"), "com.termux");
         catalog(root, compact, "Terminal Emulator: RUN_SCRIPT",
                 "Право запускать скрипт в Terminal Emulator, jackpal.androidterm.permission.RUN_SCRIPT. Диалог открывает установленный владелец. Без него кнопка ничего не покажет. Это не root и не команда su.",
-                () -> askOwned("jackpal.androidterm.permission.RUN_SCRIPT", "Terminal Emulator"));
+                () -> askOwned("jackpal.androidterm.permission.RUN_SCRIPT", "Terminal Emulator"), "jackpal.androidterm");
         catalog(root, compact, "Terminal Emulator: APPEND_TO_PATH",
                 "Право дописать каталог в конец PATH терминала. Владелец — Terminal Emulator. От RUN_SCRIPT это отдельная строка: можно разрешить путь и не разрешать запуск, и наоборот.",
-                () -> askOwned("jackpal.androidterm.permission.APPEND_TO_PATH", "Terminal Emulator"));
+                () -> askOwned("jackpal.androidterm.permission.APPEND_TO_PATH", "Terminal Emulator"), "jackpal.androidterm");
         catalog(root, compact, "Terminal Emulator: PREPEND_TO_PATH",
                 "Право дописать каталог в начало PATH терминала, раньше системных каталогов. Владелец — Terminal Emulator. Без установленного приложения диалога нет.",
-                () -> askOwned("jackpal.androidterm.permission.PREPEND_TO_PATH", "Terminal Emulator"));
+                () -> askOwned("jackpal.androidterm.permission.PREPEND_TO_PATH", "Terminal Emulator"), "jackpal.androidterm");
         catalog(root, compact, "TermOne Plus: RUN_SCRIPT",
                 "То же назначение, что RUN_SCRIPT у Terminal Emulator, но владелец другой: TermOne Plus, право com.termoneplus.permission.RUN_SCRIPT. Галочка одного терминала второму не передаётся.",
-                () -> askOwned("com.termoneplus.permission.RUN_SCRIPT", "TermOne Plus"));
+                () -> askOwned("com.termoneplus.permission.RUN_SCRIPT", "TermOne Plus"), "com.termoneplus");
         catalog(root, compact, "NetHunter: RUN_SCRIPT",
                 "Скрипт в терминале NetHunter без отдельного su. Диалог только если NetHunter установлен и владеет правом com.offsec.nhterm.permission.RUN_SCRIPT. Root эта строка сама не выдаёт.",
-                () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT", "NetHunter"));
+                () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT", "NetHunter"), "com.offsec.nhterm");
         catalog(root, compact, "NetHunter: RUN_SCRIPT_SU",
                 "Скрипт NetHunter от имени оболочки. Диалог открывает установленный NetHunter. Это не выдача root менеджером Magisk или KernelSU: su по-прежнему спрашивает свой менеджер. Без NetHunter окна нет.",
-                () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT_SU", "NetHunter"));
+                () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT_SU", "NetHunter"), "com.offsec.nhterm");
         catalog(root, compact, "NetHunter: RUN_SCRIPT_NH",
                 "Скрипт в окружении NetHunter, отдельно от обычного RUN_SCRIPT. Нужен установленный NetHunter. Чужие терминалы это право не показывают.",
-                () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT_NH", "NetHunter"));
+                () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT_NH", "NetHunter"), "com.offsec.nhterm");
         catalog(root, compact, "NetHunter: RUN_SCRIPT_NH_LOGIN",
                 "Скрипт NetHunter с входом в оболочку. Тоже только при установленном владельце. От RUN_SCRIPT_NH отличается тем, что просит сессию входа, а не разовый запуск.",
-                () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT_NH_LOGIN", "NetHunter"));
+                () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT_NH_LOGIN", "NetHunter"), "com.offsec.nhterm");
         catalog(root, compact, "Shizuku: API_V23",
                 "Право звать API Shizuku, moe.shizuku.manager.permission.API_V23. Диалог показывает установленный менеджер Shizuku. Это не root: Shizuku ходит через adb или свой сервис, а допуск su остаётся у менеджера root. Без Shizuku диалога нет.",
-                () -> askOwned("moe.shizuku.manager.permission.API_V23", "Shizuku"));
+                () -> askOwned("moe.shizuku.manager.permission.API_V23", "Shizuku"), "moe.shizuku.privileged.api");
         catalog(root, compact, "Tasker: RUN_TASKS",
                 "Право запускать задачи Tasker, net.dinglisch.android.tasker.PERMISSION_RUN_TASKS. Без установленного Tasker система диалог не рисует. Само по себе это право задачи не создаёт, только разрешает их вызов из этого пакета.",
-                () -> askOwned("net.dinglisch.android.tasker.PERMISSION_RUN_TASKS", "Tasker"));
+                () -> askOwned("net.dinglisch.android.tasker.PERMISSION_RUN_TASKS", "Tasker"), "net.dinglisch.android.taskerm");
         catalog(root, compact, "Голосовая почта",
                 "ADD_VOICEMAIL — право оператора, com.android.voicemail.permission.ADD_VOICEMAIL. Обычный пакет его не получает, в детальной проверке строка синяя, не красная: это не отказ диалога, а чужая подпись. Кнопка всё равно пробует диалог, если на телефоне стоит приложение голосовой почты, которое владеет правом.",
                 () -> askOwned("com.android.voicemail.permission.ADD_VOICEMAIL", "приложение голосовой почты"));
@@ -1921,15 +2205,39 @@ public final class ProbeActivity extends Activity {
     }
 
     private void catalog(LinearLayout root, java.util.ArrayList<Button> compact, String title, String about, Runnable action) {
-        if (compact != null) {
+        catalog(root, compact, title, about, action, null);
+    }
+
+    private void catalog(LinearLayout root, java.util.ArrayList<Button> compact, String title, String about, Runnable action, String find) {
+        if (compact != null && find == null) {
             compact.add(requestButton(title, v -> action.run()));
             return;
         }
         TextView name = line(title, 16, true, 0xFFFFFFFF);
         name.setPadding(0, dp(10), 0, 0);
+        if (find != null) {
+            underlineFind(name, find);
+        }
         root.addView(name);
         root.addView(line(about, 13, false, 0xFFB5B5B5));
-        root.addView(requestButton(Tr.t("Запросить: ") + title, v -> action.run()));
+        root.addView(requestButton(Tr.t("Запросить") + ": " + title, v -> action.run()));
+    }
+
+    /** Подчёркнутое имя ищет пакет в Google. Нажатие на название, не на кнопку запроса. */
+    private void underlineFind(TextView name, String query) {
+        String shown = String.valueOf(name.getText());
+        android.text.SpannableString span = new android.text.SpannableString(shown);
+        span.setSpan(new android.text.style.UnderlineSpan(), 0, shown.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        name.setText(span);
+        name.setTextColor(Look.accent);
+        name.setOnClickListener(v -> {
+            try {
+                String url = "https://www.google.com/search?q=" + Uri.encode(query + " android");
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (Throwable t) {
+                Toast.makeText(this, Tr.t("Поиск не открылся"), Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     private void askOverlay() {
@@ -1980,16 +2288,20 @@ public final class ProbeActivity extends Activity {
     }
 
     private void askDebug() {
-        boolean wrote = false;
-        try {
-            Settings.Global.putString(getContentResolver(), Settings.Global.DEBUG_APP, getPackageName());
-            wrote = getPackageName().equals(Settings.Global.getString(getContentResolver(), Settings.Global.DEBUG_APP));
-        } catch (Throwable ignored) {
-        }
-        Toast.makeText(this, wrote
-                ? Tr.t("Пакет записан как приложение для отладки")
-                : Tr.t("Запись не встала: нет права писать защищённые настройки"), Toast.LENGTH_LONG).show();
-        openFirst(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+        final String pkg = getPackageName();
+        Toast.makeText(this, Tr.t("Пишу приложение для отладки через root"), Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String out = runSu("settings put global debug_app " + pkg + "\n"
+                    + "settings put global wait_for_debugger 0\n"
+                    + "echo DEBUG_APP $(settings get global debug_app)\nexit 0\n", 20);
+            final boolean ok = out != null && out.contains(pkg);
+            runOnUiThread(() -> {
+                Toast.makeText(this, ok
+                        ? Tr.t("Пакет записан как приложение для отладки")
+                        : Tr.t("Root не записал debug_app"), Toast.LENGTH_LONG).show();
+                openFirst(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+            });
+        }, "debug-app").start();
     }
 
     private void askSmsRole() {
@@ -2239,11 +2551,11 @@ public final class ProbeActivity extends Activity {
         }
         TextView view = new TextView(this);
         view.setText(Tr.t(text));
-        view.setTextSize(sp + 2);
+        view.setTextSize((sp + 2) * Look.fontScale);
         view.setTextColor(color);
-        if (bold) {
-            view.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        }
+        view.setTypeface(bold
+                ? android.graphics.Typeface.create(Look.face, android.graphics.Typeface.BOLD)
+                : Look.face);
         return view;
     }
 
@@ -2251,7 +2563,8 @@ public final class ProbeActivity extends Activity {
         Button view = new Button(this);
         view.setText(Tr.t(label));
         view.setAllCaps(false);
-        view.setTextSize(16);
+        view.setTextSize(16 * Look.fontScale);
+        view.setTypeface(Look.face);
         view.setTextColor(Look.text);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Look.card);

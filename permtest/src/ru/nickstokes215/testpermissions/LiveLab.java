@@ -78,7 +78,7 @@ public final class LiveLab {
         title.setPadding(0, 0, 0, dp(activity, 6));
         root.addView(title);
         root.addView(label(activity, detailed
-                ? Tr.t("Это не выдача прав, а проверка, пускает ли система этот пакет в фон. Службы specialUse, dataSync и connectedDevice стартуют на две секунды. Исключение ForegroundServiceStartNotAllowedException и отказ типа пишутся сюда, а не тостом. Точный будильник ставится на +10 секунд, в строке будет фактическая задержка. Рядом читаются корзина App Standby, игнор оптимизации батареи, автоотзыв и флаг гибернации, если прошивка отдаёт его обычному пакету. Полноэкранный интент ждёт 5 секунд: за это время погаси экран. Уведомления ниже другие: тихое, heads-up, закреплённое и с кнопкой. Если слушатель этого пакета включён, мини-лог показывает чужие уведомления. Буфер проверяется сразу и через 4 секунды после сворачивания, из недавних пакет не смахивать. Оверлей — маленькое окно, его можно перетащить. FLAG_SECURE закрывает это окно от скриншота. Запись идёт в /sdcard/Download и в корень /sdcard. Частичные фото — режим Android 14 READ_MEDIA_VISUAL_USER_SELECTED. Геолокация из фона ждёт 10 секунд после сворачивания. Камера и микрофон открываются на полторы секунды, чтобы зажглась зелёная точка.")
+                ? Tr.t("Это не выдача прав, а проверка, пускает ли система этот пакет в фон. Службы specialUse, dataSync и connectedDevice стартуют на две секунды. Исключение ForegroundServiceStartNotAllowedException и отказ типа пишутся сюда, а не тостом. Точный будильник ставится на +10 секунд, в строке будет фактическая задержка. Рядом читаются корзина App Standby, игнор оптимизации батареи, автоотзыв и флаг гибернации, если прошивка отдаёт его обычному пакету. Полноэкранный интент ждёт 5 секунд: за это время погаси экран. Уведомления ниже другие: тихое, heads-up, закреплённое и с кнопкой. Если слушатель этого пакета включён, мини-лог показывает чужие уведомления. Буфер проверяется сразу и через 4 секунды после сворачивания, из недавних пакет не смахивать. Оверлей — маленькое окно, его можно перетащить. FLAG_SECURE закрывает это окно от скриншота. Запись идёт в /sdcard/Download и в корень /sdcard. Частичные фото — режим Android READ_MEDIA_VISUAL_USER_SELECTED. Геолокация из фона ждёт 10 секунд после сворачивания. Камера и микрофон открываются на полторы секунды, чтобы зажглась зелёная точка.")
                 : Tr.t("Службы, будильник +10 с, корзина батареи, полный экран, уведомления, буфер, оверлей, файлы, фон геолокации, камера и микрофон."),
                 14, false, 0xFFB5B5B5));
         out = label(activity, LOG.length() == 0 ? Tr.t("Журнал пуст.") : LOG.toString().trim(), 13, false, 0xFFD7E6D4);
@@ -86,7 +86,10 @@ public final class LiveLab {
         out.setTextIsSelectable(true);
         root.addView(out);
 
-        head(activity, root, Tr.t("Службы Android 14/15"));
+        head(activity, root, Tr.t("Службы"));
+        if (detailed) {
+            hint(activity, root, Tr.t("Каждая кнопка на две секунды поднимает foreground service своего типа. specialUse, dataSync и connectedDevice проверяют, не закрыт ли старт из фона. location, microphone и camera ещё и просят соответствующий тип службы. Отказ пишется в журнал выше, не только тостом."));
+        }
         pair(activity, root,
                 button(activity, "specialUse", v -> startFg(activity, "specialUse")),
                 button(activity, "dataSync", v -> startFg(activity, "dataSync")));
@@ -98,11 +101,17 @@ public final class LiveLab {
                 button(activity, activity.getString(R.string.bench_cam), v -> startFg(activity, "camera")));
 
         head(activity, root, Tr.t("Будильник и ограничения"));
+        if (detailed) {
+            hint(activity, root, Tr.t("«Будильник +10 с» ставит точный alarm и пишет, насколько он опоздал. «Корзина и гибернация» только читает App Standby, игнор батареи, автоотзыв и флаг гибернации. Ничего не включает."));
+        }
         pair(activity, root,
                 button(activity, Tr.t("Будильник +10 с"), v -> armAlarm(activity)),
                 button(activity, Tr.t("Корзина и гибернация"), v -> readLimits(activity)));
 
         head(activity, root, Tr.t("Полный экран и уведомления"));
+        if (detailed) {
+            hint(activity, root, Tr.t("«Полный экран через 5 с» даёт время погасить экран и пытается поднять интерфейс поверх блокировки. «Тихое» без звука. Heads-up — высокая важность. «Закреплённое» нельзя смахнуть, пока стенд сам его не снимет. «С кнопкой» добавляет действие. «Лог слушателя» показывает заголовки, если служба доступа к уведомлениям включена."));
+        }
         pair(activity, root,
                 button(activity, Tr.t("Полный экран через 5 с"), v -> armFullScreen(activity)),
                 button(activity, Tr.t("Тихое"), v -> postKind(activity, "silent")));
@@ -117,6 +126,9 @@ public final class LiveLab {
         root.addView(listener);
 
         head(activity, root, Tr.t("Буфер, оверлей, захват"));
+        if (detailed) {
+            hint(activity, root, Tr.t("«Буфер сейчас» читает clipboard сразу. «Буфер через 4 с» — после сворачивания: из недавних стенд не смахивать. Оверлей — маленькое перетаскиваемое окно, ему нужен показ поверх других. FLAG_SECURE прячет это окно от скриншота."));
+        }
         pair(activity, root,
                 button(activity, Tr.t("Буфер сейчас"), v -> clipNow(activity)),
                 button(activity, Tr.t("Буфер через 4 с"), v -> clipLater(activity)));
@@ -126,6 +138,9 @@ public final class LiveLab {
         root.addView(wide(activity, button(activity, "FLAG_SECURE", v -> toggleSecure(activity))));
 
         head(activity, root, Tr.t("Хранилище и фото"));
+        if (detailed) {
+            hint(activity, root, Tr.t("Запись и чтение в Download и в корень /sdcard проверяют, пускает ли система файл вне своего каталога. «Статус хранилища» показывает, есть ли доступ ко всем файлам. «Частичные фото» смотрит, не урезан ли доступ до выбранных снимков."));
+        }
         pair(activity, root,
                 button(activity, Tr.t("Запись Download"), v -> writeFile(activity, new File("/sdcard/Download/TestPermissions-live.txt"))),
                 button(activity, Tr.t("Чтение Download"), v -> readFile(activity, new File("/sdcard/Download/TestPermissions-live.txt"))));
@@ -137,6 +152,9 @@ public final class LiveLab {
                 button(activity, Tr.t("Частичные фото"), v -> askPhotos(activity)));
 
         head(activity, root, Tr.t("Геолокация, камера, микрофон"));
+        if (detailed) {
+            hint(activity, root, Tr.t("«Геолокация через 10 с» ждёт, пока стенд уйдёт в фон, и пробует точку. «Камера и микрофон» открываются ненадолго: если системе это можно, загорается индикатор. Это проверка доступа, не запись ролика."));
+        }
         pair(activity, root,
                 button(activity, Tr.t("Геолокация через 10 с"), v -> armLocation(activity)),
                 button(activity, Tr.t("Камера и микрофон"), v -> armSensors(activity)));
@@ -218,7 +236,7 @@ public final class LiveLab {
     private static void startFg(Activity activity, String kind) {
         Tr.attach(activity);
         if ("specialUse".equals(kind) && Build.VERSION.SDK_INT < 34) {
-            report(Tr.t("specialUse: тип есть с Android 14. Сейчас API ") + Build.VERSION.SDK_INT + Tr.t(", старт не вызывался."));
+            report(Tr.t("specialUse: этот тип службы на текущей сборке не стартует."));
             return;
         }
         try {
@@ -613,7 +631,7 @@ public final class LiveLab {
         Tr.attach(activity);
         if (Build.VERSION.SDK_INT < 34) {
             storageStatus(activity);
-            report("Частичный выбор фото есть с Android 14. Сейчас только статус.");
+            report(Tr.t("Частичный выбор фото на этой сборке не отдельный. Сейчас только статус."));
             return;
         }
         activity.requestPermissions(new String[] {
@@ -812,6 +830,12 @@ public final class LiveLab {
         root.addView(view);
     }
 
+    private static void hint(Activity activity, LinearLayout root, String text) {
+        TextView view = label(activity, text, 12, false, 0xFFB5B5B5);
+        view.setPadding(0, dp(activity, 2), 0, dp(activity, 4));
+        root.addView(view);
+    }
+
     private static void pair(Activity activity, LinearLayout root, Button left, Button right) {
         Tr.attach(activity);
         int h = dp(activity, 52);
@@ -844,7 +868,8 @@ public final class LiveLab {
         Button view = new Button(activity);
         view.setText(Tr.t(text));
         view.setAllCaps(false);
-        view.setTextSize(13);
+        view.setTextSize(13 * Look.fontScale);
+        view.setTypeface(Look.face);
         view.setGravity(Gravity.CENTER);
         view.setSingleLine(false);
         view.setMaxLines(2);
@@ -857,11 +882,11 @@ public final class LiveLab {
         Tr.attach(activity);
         TextView view = new TextView(activity);
         view.setText(Tr.t(text));
-        view.setTextSize(sp);
+        view.setTextSize(sp * Look.fontScale);
         view.setTextColor(color);
-        if (bold) {
-            view.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        }
+        view.setTypeface(bold
+                ? android.graphics.Typeface.create(Look.face, android.graphics.Typeface.BOLD)
+                : Look.face);
         return view;
     }
 

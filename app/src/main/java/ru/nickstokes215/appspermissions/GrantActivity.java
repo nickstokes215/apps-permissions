@@ -56,10 +56,13 @@ public final class GrantActivity extends Activity {
         Tr.attach(this);
     }
 
-    /** Язык подписей. Терминал остаётся на русском: это журнал команд, не ресурс. Итог и диалоги идут через ресурсы. */
+    /** Язык подписей. По умолчанию русский, даже если система на другом языке. */
     private static android.content.Context wrapLang(android.content.Context base) {
-        String lang = TargetStore.get(base, "lang_mode", "system");
-        if (lang == null || lang.length() == 0 || "system".equals(lang)) {
+        String lang = TargetStore.get(base, "lang_mode", "ru");
+        if (lang == null || lang.length() == 0) {
+            lang = "ru";
+        }
+        if ("system".equals(lang)) {
             return base;
         }
         Locale locale = "en".equals(lang) ? Locale.ENGLISH : new Locale("ru");
@@ -264,14 +267,6 @@ public final class GrantActivity extends Activity {
         rightsDivLp.bottomMargin = dp(4);
         controls.addView(rightsDiv, rightsDivLp);
 
-        TextView rights = text(getString(R.string.rights_block), 16, true, Look.text);
-        rights.setGravity(android.view.Gravity.CENTER);
-        rights.setPadding(0, dp(8), 0, dp(2));
-        controls.addView(rights);
-        TextView rightsHint = text(getString(R.string.rights_hint), 12, false, Look.muted);
-        rightsHint.setPadding(0, 0, 0, dp(4));
-        controls.addView(rightsHint);
-        controls.addView(rightsGrid());
         String grantMode = TargetStore.get(this, "grant_mode", "full");
         if (grantMode == null || grantMode.length() == 0) {
             grantMode = "full";
@@ -307,6 +302,14 @@ public final class GrantActivity extends Activity {
             TextView pickHint = text(getString(R.string.mode_pick_hint), 13, false, Look.muted);
             pickHint.setPadding(0, dp(6), 0, dp(4));
             controls.addView(pickHint);
+            TextView rights = text(getString(R.string.rights_block), 16, true, Look.text);
+            rights.setGravity(android.view.Gravity.CENTER);
+            rights.setPadding(0, dp(8), 0, dp(2));
+            controls.addView(rights);
+            TextView rightsHint = text(verbose() ? getString(R.string.rights_hint) : getString(R.string.rights_hint_short), 12, false, Look.muted);
+            rightsHint.setPadding(0, 0, 0, dp(4));
+            controls.addView(rightsHint);
+            controls.addView(rightsGrid());
             Button which = quiet(getString(R.string.mode_pick_button));
             which.setOnClickListener(v -> pickDialog());
             LinearLayout.LayoutParams whichLp = new LinearLayout.LayoutParams(
@@ -315,56 +318,6 @@ public final class GrantActivity extends Activity {
             whichLp.bottomMargin = dp(4);
             controls.addView(which, whichLp);
         }
-
-        FrameLayout searchBox = new FrameLayout(this);
-        GradientDrawable searchBg = new GradientDrawable();
-        searchBg.setColor(Look.card);
-        searchBg.setCornerRadius(dp(12));
-        searchBox.setBackground(searchBg);
-        EditText search = new EditText(this);
-        search.setHint(getString(R.string.search_hint));
-        search.setSingleLine(true);
-        search.setTextColor(Look.text);
-        search.setHintTextColor(Look.muted);
-        search.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-        search.setPadding(dp(12), dp(8), dp(40), dp(8));
-        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
-        TextView clearSearch = new TextView(this);
-        clearSearch.setText("×");
-        clearSearch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        clearSearch.setTextColor(Look.muted);
-        clearSearch.setGravity(android.view.Gravity.CENTER);
-        clearSearch.setPadding(dp(8), 0, dp(8), 0);
-        clearSearch.setVisibility(View.GONE);
-        clearSearch.setOnClickListener(v -> search.setText(""));
-        searchBox.addView(search, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        FrameLayout.LayoutParams clearLp = new FrameLayout.LayoutParams(
-                dp(40), ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.END);
-        searchBox.addView(clearSearch, clearLp);
-        LinearLayout.LayoutParams searchBoxLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        searchBoxLp.topMargin = dp(8);
-        controls.addView(searchBox, searchBoxLp);
-        search.setText(query);
-        clearSearch.setVisibility(query.length() > 0 ? View.VISIBLE : View.GONE);
-        search.addTextChangedListener(new android.text.TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                query = s == null ? "" : s.toString().trim().toLowerCase(Locale.ROOT);
-                keptQuery = query;
-                clearSearch.setVisibility(s != null && s.length() > 0 ? View.VISIBLE : View.GONE);
-                show();
-            }
-
-            @Override
-            public void afterTextChanged(android.text.Editable s) {
-            }
-        });
 
         Button run = button(getString(R.string.grant_selected));
         run.setOnClickListener(v -> confirmGrant());
@@ -488,6 +441,56 @@ public final class GrantActivity extends Activity {
             Toast.makeText(this, Tr.t("Отметка «ранее» снята"), Toast.LENGTH_SHORT).show();
         });
         controls.addView(resetPrev);
+        FrameLayout searchBox = new FrameLayout(this);
+        GradientDrawable searchBg = new GradientDrawable();
+        searchBg.setColor(Look.card);
+        searchBg.setCornerRadius(dp(12));
+        searchBox.setBackground(searchBg);
+        EditText search = new EditText(this);
+        search.setHint(getString(R.string.search_hint));
+        search.setSingleLine(true);
+        search.setTextColor(Look.text);
+        search.setHintTextColor(Look.muted);
+        search.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        search.setPadding(dp(12), dp(8), dp(40), dp(8));
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        TextView clearSearch = new TextView(this);
+        clearSearch.setText("×");
+        clearSearch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20 * Look.fontScale);
+        clearSearch.setTextColor(Look.muted);
+        clearSearch.setGravity(android.view.Gravity.CENTER);
+        clearSearch.setPadding(dp(8), 0, dp(8), 0);
+        clearSearch.setVisibility(View.GONE);
+        clearSearch.setOnClickListener(v -> search.setText(""));
+        searchBox.addView(search, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        FrameLayout.LayoutParams clearLp = new FrameLayout.LayoutParams(
+                dp(40), ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.END);
+        searchBox.addView(clearSearch, clearLp);
+        LinearLayout.LayoutParams searchBoxLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        searchBoxLp.topMargin = dp(4);
+        searchBoxLp.bottomMargin = dp(2);
+        controls.addView(searchBox, searchBoxLp);
+        search.setText(query);
+        clearSearch.setVisibility(query.length() > 0 ? View.VISIBLE : View.GONE);
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                query = s == null ? "" : s.toString().trim().toLowerCase(Locale.ROOT);
+                keptQuery = query;
+                clearSearch.setVisibility(s != null && s.length() > 0 ? View.VISIBLE : View.GONE);
+                show();
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
         int listH = wide
                 ? Math.max(dp(720), (int) (getResources().getDisplayMetrics().heightPixels * 0.72f))
                 : Math.max(dp(440), (int) (getResources().getDisplayMetrics().heightPixels * 0.62f));
@@ -564,6 +567,10 @@ public final class GrantActivity extends Activity {
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 41);
         }
+        new Thread(() -> RootShell.exec(
+                "pm grant --user 0 ru.nickstokes215.appspermissions android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true\n"
+                        + "cmd appops set ru.nickstokes215.appspermissions POST_NOTIFICATION allow >/dev/null 2>&1 || true\n"
+                        + "exit 0\n", 12), "note-self").start();
         Intent watch = getIntent();
         if (watch != null && watch.hasExtra("watch_pkg")) {
             final String pkg = watch.getStringExtra("watch_pkg");
@@ -573,6 +580,13 @@ public final class GrantActivity extends Activity {
             }
         }
         if (watch != null && watch.getBooleanExtra("from_tile", false)) {
+            String pkg = watch.getStringExtra("tile_pkg");
+            int tileUser = watch.getIntExtra("tile_user", -1);
+            String shown = pkg == null || pkg.length() == 0
+                    ? getString(R.string.tile_wait)
+                    : pkg + (tileUser >= 0 ? " · user " + tileUser : "");
+            appendTerm(Tr.t("Плитка выдаёт: ") + shown + "\n");
+            Toast.makeText(this, shown, Toast.LENGTH_LONG).show();
             drainTile(0);
         }
         final String pendingDialog = keptDialog;
@@ -602,10 +616,20 @@ public final class GrantActivity extends Activity {
         return dp(28);
     }
 
+    private boolean verbose() {
+        return "1".equals(TargetStore.get(this, "ui_verbose", "0"));
+    }
+
     /** Нижняя диагностика. На узком экране её заголовок торчит из-под списка, на раскрытом — правая колонка. */
     private LinearLayout buildDiagnostics() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(choiceText(new String[] {"0", "1"}, new String[] {
+                getString(R.string.ui_simple), getString(R.string.ui_detail)
+        }, "1".equals(TargetStore.get(this, "ui_verbose", "0")) ? "1" : "0", "ui_verbose"));
+        if (verbose()) {
+            box.addView(text(getString(R.string.ui_detail_hint), 12, false, Look.muted));
+        }
         addA11yHold(box);
         View edge = new View(this);
         edge.setBackgroundColor(Look.line);
@@ -618,7 +642,7 @@ public final class GrantActivity extends Activity {
         diagTitle.setPadding(0, dp(10), 0, 0);
         diagAnchor = diagTitle;
         box.addView(diagTitle);
-        TextView diag = text(getString(R.string.diag_hint), 12, false, Look.muted);
+        TextView diag = text(verbose() ? getString(R.string.diag_hint) : getString(R.string.diag_hint_short), 12, false, Look.muted);
         diag.setPadding(0, dp(8), 0, dp(4));
         box.addView(diag);
         TextView termTitle = text(getString(R.string.terminal_title), 16, true, Look.text);
@@ -663,13 +687,13 @@ public final class GrantActivity extends Activity {
                     })
                     .show();
         });
-        actionCard(box, Tr.t("Проверить расхождения"), Tr.t("Сравнивает спецдоступ выбранных пакетов с последним эталоном. Первый раз эталон только сохраняется."), () -> runDrift(false));
-        actionCard(box, Tr.t("Починить слетевшее"), Tr.t("Возвращает только те флаги, которые расхождение показало как слетевшие. Эталон не перезаписывает."), () -> repairDrift());
-        actionCard(box, Tr.t("Считать текущее эталоном"), Tr.t("Перезаписывает эталон тем, что на телефоне сейчас."), () -> runDrift(true));
-        actionCard(box, Tr.t("Анти-гибернация"), Tr.t("Для выбранных: автоотзыв ignore, гибернация выкл, standby active. Если команда оболочки не существует, это будет в логе, выдача не останавливается."), () -> runOem(OemExtra.hibernateScript(picked), Tr.t("Анти-гибернация")));
-        actionCard(box, "Restricted settings", Tr.t("Ставит ACCESS_RESTRICTED_SETTINGS allow. Без этого Android 13–15 режет специальные возможности и слушатель у sideload."), () -> runOem(OemExtra.restrictedScript(picked), "Restricted settings"));
-        actionCard(box, Tr.t("Роль звонков или SMS"), "По умолчанию ничего не меняет, пока не выберешь роль. Команда cmd role add-role-holder.", () -> pickRole());
-        actionCard(box, Tr.t("Boot-скрипт OxygenOS"), "Пишет /data/adb/service.d/apps_permissions.sh. После перезагрузки допишет белый список простоя и службы специальных возможностей выбранных пакетов, чужие не сотрёт.", () -> runOem(OemExtra.bootScript(picked), "Boot-скрипт"));
+        actionCard(box, Tr.t("Проверить расхождения"), Tr.t("Читает спецдоступ отмеченных пакетов и сравнивает с последним эталоном в файле модуля. Первый запуск эталон только сохраняет и ничего не чинит. Совпадение пишет «слетевшего нет». Расхождение перечисляет флаги, которые OxygenOS или Android откатили. Кнопка сама права не возвращает."), () -> runDrift(false));
+        actionCard(box, Tr.t("Починить слетевшее"), Tr.t("Берёт только список из последней проверки расхождений и возвращает эти флаги. Эталон не перезаписывает. Если проверки ещё не было или список пуст, кнопка так и скажет тостом и строкой в терминале."), () -> repairDrift());
+        actionCard(box, Tr.t("Считать текущее эталоном"), Tr.t("Затирает старый эталон тем, что сейчас на телефоне у отмеченных пакетов. Дальше «Проверить расхождения» будет считать нормой именно это состояние."), () -> runDrift(true));
+        actionCard(box, Tr.t("Анти-гибернация"), Tr.t("Для отмеченных: AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore, app hibernation выкл, standby bucket active, белый список deviceidle. Если на прошивке команды нет, строка будет в терминале, остальные пакеты не останавливаются. Это не выдача опасных разрешений."), () -> runOem(OemExtra.hibernateScript(picked), Tr.t("Анти-гибернация")));
+        actionCard(box, "Restricted settings", Tr.t("Ставит appops ACCESS_RESTRICTED_SETTINGS allow отмеченным пакетам. Без этого Android не пускает sideload в специальные возможности, слушатель уведомлений и администратора устройства. Кнопка не открывает эти экраны, только снимает замок."), () -> runOem(OemExtra.restrictedScript(picked), "Restricted settings"));
+        actionCard(box, Tr.t("Роль звонков или SMS"), Tr.t("Сначала диалог: ничего не менять, звонки или SMS. Команда cmd role add-role-holder пишется только после выбора. Пока роль не выбрана, держатель по умолчанию не трогается."), () -> pickRole());
+        actionCard(box, Tr.t("Boot-скрипт OxygenOS"), Tr.t("Пишет /data/adb/service.d/apps_permissions.sh. После перезагрузки скрипт допишет белый список простоя и службы специальных возможностей только отмеченных пакетов. Чужие строки не стирает. До перезагрузки телефон не меняется."), () -> runOem(OemExtra.bootScript(picked), "Boot-скрипт"));
         actionCard(box, getString(R.string.battery_snapshot), getString(R.string.cap_battery_snapshot), () -> probe(0));
         actionCard(box, getString(R.string.what_changed), getString(R.string.cap_battery_diff), () -> probe(1));
         actionCard(box, getString(R.string.files_text), getString(R.string.cap_files), () -> probe(2));
@@ -725,7 +749,10 @@ public final class GrantActivity extends Activity {
         title.setGravity(android.view.Gravity.CENTER);
         title.setPadding(0, dp(8), 0, 0);
         box.addView(title);
-        box.addView(text(Tr.t("Система после обновления пакета сама гасит службу специальных возможностей. В поле пишется компонент вида пакет/служба. «Держать» через root дописывает его в enabled_accessibility_services и не стирает чужие строки. Проверка повторяется после загрузки и примерно каждые две минуты. Администратор устройства для этого не нужен. «Не экономить батарею» кладёт пакет в белый список простоя. Это не анти-гибернация и не Restricted settings: те кнопки стоят ниже, под терминалом, и сами по себе ничего не включают."), 12, false, Look.muted));
+        box.addView(text(verbose()
+                ? Tr.t("Система после обновления пакета сама гасит службу специальных возможностей. В поле пишется компонент вида пакет/служба. «Держать» через root дописывает его в enabled_accessibility_services и не стирает чужие строки. Проверка повторяется после загрузки и примерно каждые две минуты. Администратор устройства для этого не нужен. «Не экономить батарею» кладёт пакет в белый список простоя. Это не анти-гибернация и не Restricted settings: те кнопки стоят ниже, под терминалом, и сами по себе ничего не включают.")
+                : Tr.t("Держит службу специальных возможностей и снимает экономию батареи у записанных пакетов."),
+                12, false, Look.muted));
         final android.content.SharedPreferences prefs = getSharedPreferences("grant", MODE_PRIVATE);
         final android.widget.EditText field = new android.widget.EditText(this);
         field.setText(prefs.getString("a11y_comps", ""));
@@ -733,16 +760,16 @@ public final class GrantActivity extends Activity {
         field.setTextColor(Look.text);
         field.setHintTextColor(Look.muted);
         box.addView(field);
-        actionCard(box, Tr.t("Держать включёнными"), Tr.t("Записать список и проверять его дальше."), () -> {
+        actionCard(box, Tr.t("Держать включёнными"), Tr.t("Берёт строки из поля (пакет/служба, по одной) и через root дописывает их в enabled_accessibility_services. Чужие службы не стирает. Дальше проверка идёт после загрузки и примерно каждые две минуты. Администратор устройства не нужен. Если root не ответил, тост так и скажет, а не промолчит."), () -> {
             prefs.edit().putString("a11y_comps", String.valueOf(field.getText())).putBoolean("a11y_hold", true).apply();
             new Thread(() -> HoldA11y.arm(GrantActivity.this), "hold-arm").start();
             Toast.makeText(this, Tr.t("Список записан. Root допишет службы."), Toast.LENGTH_LONG).show();
         });
-        actionCard(box, Tr.t("Проверить статус"), "Показать, какие службы сейчас в списке системы.", () -> new Thread(() -> {
+        actionCard(box, Tr.t("Проверить статус"), Tr.t("Читает текущий список enabled_accessibility_services и показывает его тостом и в терминале. Ничего не включает и не выключает. Пустой ответ значит, что root не ответил, а не что список пуст."), () -> new Thread(() -> {
             String out = HoldA11y.status(GrantActivity.this);
             runOnUiThread(() -> Toast.makeText(this, out == null || out.length() == 0 ? Tr.t("Root не ответил.") : out, Toast.LENGTH_LONG).show());
         }, "hold-status").start());
-        actionCard(box, Tr.t("Не экономить батарею"), Tr.t("Белый список простоя для этого пакета и для пакетов из списка выше."), () -> {
+        actionCard(box, Tr.t("Не экономить батарею"), Tr.t("Кладёт этот модуль и пакеты из поля выше в белый список простоя (deviceidle whitelist). Это не анти-гибернация и не Restricted settings: те кнопки ниже и трогают другие флаги. Без отмеченных пакетов в списке выдачи кнопка всё равно работает по строкам поля."), () -> {
             prefs.edit().putString("a11y_comps", String.valueOf(field.getText())).apply();
             new Thread(() -> {
                 String out = HoldA11y.battery(GrantActivity.this);
@@ -761,9 +788,32 @@ public final class GrantActivity extends Activity {
         bg.setStroke(dp(1), Look.line);
         card.setBackground(bg);
         Button button = quiet(title);
-        button.setOnClickListener(v -> run.run());
+        button.setOnClickListener(v -> {
+            try {
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
+            } catch (Throwable ignored) {
+            }
+            GradientDrawable flash = new GradientDrawable();
+            flash.setColor(Look.accent);
+            flash.setCornerRadius(dp(20));
+            button.setBackground(flash);
+            button.postDelayed(() -> {
+                GradientDrawable back = new GradientDrawable();
+                back.setColor(0xFF243044);
+                back.setCornerRadius(dp(20));
+                button.setBackground(back);
+            }, 220);
+            appendTerm("→ " + title + "\n");
+            Toast.makeText(this, title, Toast.LENGTH_SHORT).show();
+            if (termScroll != null) {
+                scrollToTerm();
+            }
+            run.run();
+        });
         card.addView(button);
-        card.addView(caption(about));
+        if (verbose() && about != null && about.length() > 0) {
+            card.addView(caption(about));
+        }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(8);
@@ -999,6 +1049,8 @@ public final class GrantActivity extends Activity {
 
     private void probe(int mode) {
         if (granting) {
+            appendTerm(Tr.t("Команда занята, ждёт окончания текущей.\n"));
+            Toast.makeText(this, Tr.t("Уже выполняется другая команда"), Toast.LENGTH_SHORT).show();
             return;
         }
         granting = true;
@@ -2280,7 +2332,8 @@ public final class GrantActivity extends Activity {
         view.setAllCaps(false);
         view.setText(Tr.t(label));
         view.setTextColor(Look.onAccent);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17 * Look.fontScale);
+        view.setTypeface(android.graphics.Typeface.create(Look.face, android.graphics.Typeface.BOLD));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Look.accent);
         bg.setCornerRadius(dp(24));
@@ -2294,7 +2347,8 @@ public final class GrantActivity extends Activity {
         view.setAllCaps(false);
         view.setText(Tr.t(label));
         view.setTextColor(0xFFD6E4FF);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16 * Look.fontScale);
+        view.setTypeface(Look.face);
         view.setMinHeight(dp(40));
         view.setMinimumHeight(dp(40));
         GradientDrawable bg = new GradientDrawable();
@@ -2307,9 +2361,12 @@ public final class GrantActivity extends Activity {
     private TextView text(String value, int sp, boolean bold, int color) {
         TextView view = new TextView(this);
         view.setText(Tr.t(value));
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp >= 20 ? sp + 2 : 16);
+        float scale = Look.fontScale <= 0f ? 1f : Look.fontScale;
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, (sp >= 20 ? sp + 2 : 16) * scale);
         view.setTextColor(color);
-        view.setTypeface(bold ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
+        view.setTypeface(bold
+                ? android.graphics.Typeface.create(Look.face, android.graphics.Typeface.BOLD)
+                : Look.face);
         return view;
     }
 
@@ -2423,9 +2480,68 @@ public final class GrantActivity extends Activity {
         TextView title = text(Tr.t("Автоматизация"), 16, true, Look.text);
         title.setGravity(android.view.Gravity.CENTER);
         box.addView(title);
-        TextView hint = text(Tr.t("Плитка выдаёт пакет на переднем плане. После установки нового APK в шторке кнопка «Выдать всё», если модуль сидит в android и шторка разрешена. Строка ниже — для ADB, Termux, MacroDroid и Tasker."), 12, false, Look.muted);
+        TextView hint = text(verbose() ? getString(R.string.tile_block_detail) : getString(R.string.tile_block_body), 12, false, Look.muted);
         hint.setPadding(0, dp(4), 0, dp(6));
         box.addView(hint);
+        final TextView seen = text(getString(R.string.tile_seen_line, shownFront()), 14, true, Look.text);
+        seen.setPadding(0, dp(2), 0, dp(4));
+        box.addView(seen);
+        Button refresh = quiet(getString(R.string.tile_refresh));
+        refresh.setOnClickListener(v -> new Thread(() -> {
+            GrantEngine.Sight hit = GrantEngine.sight();
+            String pkg = hit.pkg;
+            TargetStore.put(this, "tile_seen", pkg == null ? "" : pkg);
+            final String shown = pkg == null || pkg.length() == 0
+                    ? getString(R.string.tile_wait)
+                    : pkg + " · user " + hit.user;
+            runOnUiThread(() -> {
+                seen.setText(getString(R.string.tile_seen_line, shown));
+                Toast.makeText(this, shown, Toast.LENGTH_SHORT).show();
+                appendTerm("→ " + shown + "\n");
+            });
+        }, "tile-peek").start());
+        box.addView(refresh);
+        Button grantFront = button(getString(R.string.tile_now));
+        grantFront.setOnClickListener(v -> new Thread(() -> {
+            GrantEngine.Sight hit = GrantEngine.sight();
+            String pkg = hit.pkg;
+            int who = hit.user;
+            if (pkg == null || pkg.length() == 0) {
+                pkg = TargetStore.get(this, "tile_seen", "");
+                who = userNow();
+            }
+            final String target = pkg == null ? "" : pkg;
+            final int userId = who;
+            runOnUiThread(() -> {
+                if (target.length() == 0) {
+                    Toast.makeText(this, getString(R.string.tile_wait), Toast.LENGTH_LONG).show();
+                    appendTerm(Tr.t("Под шторкой пакета нет.\n"));
+                    return;
+                }
+                appendTerm("→ " + target + " · user " + userId + "\n");
+                Toast.makeText(this, target + " · user " + userId, Toast.LENGTH_SHORT).show();
+                GrantEngine.grantAsync(this, target, userId, line -> appendTerm(line));
+            });
+        }, "tile-now").start());
+        box.addView(grantFront);
+        Button testNote = quiet(getString(R.string.tile_test));
+        testNote.setOnClickListener(v -> {
+            GrantEngine.fail(this, getString(R.string.tile_test_title), getString(R.string.tile_test_body));
+            Toast.makeText(this, getString(R.string.tile_test_title), Toast.LENGTH_SHORT).show();
+            appendTerm("→ " + getString(R.string.tile_test) + "\n");
+        });
+        box.addView(testNote);
+        Button noteSettings = quiet(getString(R.string.note_settings));
+        noteSettings.setOnClickListener(v -> {
+            try {
+                Intent intent = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                intent.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                startActivity(intent);
+            } catch (Throwable t) {
+                Toast.makeText(this, t.getClass().getSimpleName(), Toast.LENGTH_SHORT).show();
+            }
+        });
+        box.addView(noteSettings);
         String user = TargetStore.get(this, "grant_user", "0");
         LinearLayout users = new LinearLayout(this);
         users.setOrientation(LinearLayout.HORIZONTAL);
@@ -2509,12 +2625,81 @@ public final class GrantActivity extends Activity {
                 R.string.theme_system, R.string.theme_light, R.string.theme_dark
         }, mode, "theme_mode"));
         Switch dynamic = toggle(getString(R.string.theme_dynamic),
-                !"0".equals(TargetStore.get(this, "theme_dynamic", "1")));
+                "1".equals(TargetStore.get(this, "theme_dynamic", "0")));
         dynamic.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, "theme_dynamic", checked ? "1" : "0");
             reopen();
         });
         box.addView(dynamic);
+        View langEdge = new View(this);
+        langEdge.setBackgroundColor(Look.line);
+        LinearLayout.LayoutParams langLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        langLp.topMargin = dp(12);
+        langLp.bottomMargin = dp(8);
+        box.addView(langEdge, langLp);
+        TextView langTitle = text(getString(R.string.lang_title), 16, true, Look.text);
+        langTitle.setGravity(android.view.Gravity.CENTER);
+        box.addView(langTitle);
+        TextView langHint = text(getString(R.string.lang_hint), 12, false, Look.muted);
+        langHint.setPadding(0, dp(4), 0, dp(6));
+        box.addView(langHint);
+        String lang = TargetStore.get(this, "lang_mode", "ru");
+        if (lang == null || lang.length() == 0) {
+            lang = "ru";
+        }
+        box.addView(choiceText(new String[] {"ru", "en"}, new String[] {
+                getString(R.string.lang_ru), getString(R.string.lang_en)
+        }, lang, "lang_mode"));
+        TextView fontTitle = text(getString(R.string.font_title), 16, true, Look.text);
+        fontTitle.setGravity(android.view.Gravity.CENTER);
+        fontTitle.setPadding(0, dp(10), 0, 0);
+        box.addView(fontTitle);
+        if (verbose()) {
+            TextView fontHint = text(getString(R.string.font_hint), 12, false, Look.muted);
+            fontHint.setPadding(0, dp(4), 0, dp(6));
+            box.addView(fontHint);
+        }
+        box.addView(choiceText(new String[] {"sans", "serif", "mono"}, new String[] {
+                getString(R.string.font_sans), getString(R.string.font_serif), getString(R.string.font_mono)
+        }, TargetStore.get(this, "font_family", "sans"), "font_family"));
+        LinearLayout.LayoutParams sizeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sizeLp.topMargin = dp(8);
+        box.addView(choiceText(new String[] {"s", "m", "l", "xl"}, new String[] {
+                getString(R.string.font_s), getString(R.string.font_m), getString(R.string.font_l), getString(R.string.font_xl)
+        }, TargetStore.get(this, "font_scale", "m"), "font_scale"), sizeLp);
+    }
+
+    private String shownFront() {
+        String pkg = TargetStore.get(this, "tile_seen", "");
+        if (pkg == null || pkg.length() == 0) {
+            return getString(R.string.tile_wait);
+        }
+        return pkg;
+    }
+
+    private LinearLayout choiceText(String[] values, String[] labels, String current, String key) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < values.length; i++) {
+            final String value = values[i];
+            Button choice = value.equals(current) ? button(labels[i]) : quiet(labels[i]);
+            choice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13 * Look.fontScale);
+            choice.setOnClickListener(v -> {
+                if (value.equals(TargetStore.get(this, key, ""))) {
+                    return;
+                }
+                TargetStore.put(this, key, value);
+                reopen();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) {
+                lp.leftMargin = dp(6);
+            }
+            row.addView(choice, lp);
+        }
+        return row;
     }
 
     private void reopenDialog(String token) {
@@ -2896,20 +3081,26 @@ public final class GrantActivity extends Activity {
 
     private void runOem(String script, String title) {
         if (picked.isEmpty()) {
-            appendTerm("Сначала отметь пакеты.\n");
+            appendTerm(Tr.t("Сначала отметь пакеты.\n"));
+            Toast.makeText(this, getString(R.string.revoke_need), Toast.LENGTH_SHORT).show();
             return;
         }
         markLog(title);
         mirrorFile = on("opt_logfile");
         new Thread(() -> {
             String out = captureSu(script, 40);
-            runOnUiThread(() -> appendTerm(out == null ? "Root не ответил.\n" : out + "\n"));
+            final String text = out == null ? Tr.t("Root не ответил.") : title;
+            runOnUiThread(() -> {
+                appendTerm(out == null ? text + "\n" : out + "\n");
+                Toast.makeText(this, out == null ? text : Tr.t("Готово: ") + title, Toast.LENGTH_LONG).show();
+            });
         }, "oem").start();
     }
 
     private void runDrift(boolean forceSave) {
         if (picked.isEmpty()) {
-            appendTerm("Сначала отметь пакеты.\n");
+            appendTerm(Tr.t("Сначала отметь пакеты.\n"));
+            Toast.makeText(this, getString(R.string.revoke_need), Toast.LENGTH_SHORT).show();
             return;
         }
         markLog(forceSave ? "Новый эталон" : "Расхождения");
@@ -2918,14 +3109,20 @@ public final class GrantActivity extends Activity {
         new Thread(() -> {
             String raw = captureSu(OemExtra.snapshotScript(pkgs), 50);
             if (raw == null) {
-                runOnUiThread(() -> appendTerm("Root не ответил.\n"));
+                runOnUiThread(() -> {
+                    appendTerm("Root не ответил.\n");
+                    Toast.makeText(this, Tr.t("Root не ответил."), Toast.LENGTH_LONG).show();
+                });
                 return;
             }
             boolean hadBase = raw.contains("\nBASE ") || raw.startsWith("BASE ");
             if (forceSave || !hadBase) {
                 String saved = captureSu(OemExtra.saveBaselineScript(raw), 20);
                 int n = OemExtra.countSnap(raw);
-                runOnUiThread(() -> appendTerm("Эталон сохранён, пакетов " + n + ".\n" + (saved == null ? "" : saved + "\n")));
+                runOnUiThread(() -> {
+                    appendTerm("Эталон сохранён, пакетов " + n + ".\n" + (saved == null ? "" : saved + "\n"));
+                    Toast.makeText(this, Tr.t("Эталон сохранён, пакетов ") + n, Toast.LENGTH_LONG).show();
+                });
                 return;
             }
             String drift = OemExtra.diff(raw);
@@ -2933,8 +3130,10 @@ public final class GrantActivity extends Activity {
             runOnUiThread(() -> {
                 if (drift.length() == 0) {
                     appendTerm("Слетевшего нет. Эталон и текущее совпали по тем флагам, которые модуль считает включёнными.\n");
+                    Toast.makeText(this, Tr.t("Слетевшего нет"), Toast.LENGTH_LONG).show();
                 } else {
                     appendTerm("Слетело:\n" + drift);
+                    Toast.makeText(this, Tr.t("Есть расхождения, смотри терминал"), Toast.LENGTH_LONG).show();
                 }
             });
         }, "drift").start();
@@ -2942,7 +3141,8 @@ public final class GrantActivity extends Activity {
 
     private void repairDrift() {
         if (lastDrift == null || lastDrift.trim().length() == 0) {
-            appendTerm("Чинить нечего. Сначала «Проверить расхождения».\n");
+            appendTerm(Tr.t("Чинить нечего. Сначала «Проверить расхождения».\n"));
+            Toast.makeText(this, Tr.t("Сначала проверь расхождения"), Toast.LENGTH_SHORT).show();
             return;
         }
         markLog("Починка");
@@ -2950,13 +3150,17 @@ public final class GrantActivity extends Activity {
         final String drift = lastDrift;
         new Thread(() -> {
             String out = captureSu(OemExtra.repairScript(drift), 50);
-            runOnUiThread(() -> appendTerm(out == null ? "Root не ответил.\n" : out + "\n"));
+            runOnUiThread(() -> {
+                appendTerm(out == null ? "Root не ответил.\n" : out + "\n");
+                Toast.makeText(this, out == null ? Tr.t("Root не ответил.") : Tr.t("Починка отработала, смотри терминал"), Toast.LENGTH_LONG).show();
+            });
         }, "repair").start();
     }
 
     private void pickRole() {
         if (picked.isEmpty()) {
             appendTerm("Сначала отметь пакеты.\n");
+            Toast.makeText(this, getString(R.string.revoke_need), Toast.LENGTH_SHORT).show();
             return;
         }
         String[] labels = new String[] {"Ничего не менять", "Звонки", "SMS"};

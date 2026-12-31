@@ -3,7 +3,7 @@ package ru.nickstokes215.testpermissions;
 import android.content.Context;
 import android.content.res.Configuration;
 
-/** Палитра стенда. По умолчанию Material You с обоев, иначе сдержанный чёрный или светлый. */
+/** Палитра стенда. Material You по умолчанию выключен: чёрный или светлый, без цветов обоев. */
 public final class Look {
 
     public static boolean light;
@@ -18,6 +18,9 @@ public final class Look {
     public static int onAccent = 0xFFFFFFFF;
     public static int chip = 0xFF1A1A1A;
 
+    public static android.graphics.Typeface face = android.graphics.Typeface.SANS_SERIF;
+    public static float fontScale = 1f;
+
     private Look() {
     }
 
@@ -26,8 +29,8 @@ public final class Look {
         boolean dynamic = true;
         try {
             android.content.SharedPreferences prefs = context.getSharedPreferences("probe", Context.MODE_PRIVATE);
-            mode = prefs.getString("theme_mode", "system");
-            dynamic = prefs.getBoolean("theme_dynamic", true);
+            mode = prefs.getString("theme_mode", "dark");
+            dynamic = prefs.getBoolean("theme_dynamic", false);
         } catch (Throwable ignored) {
         }
         boolean useLight = false;
@@ -62,6 +65,7 @@ public final class Look {
             chip = 0xFF1A1A1A;
         }
         if (!dynamic || context == null || android.os.Build.VERSION.SDK_INT < 31) {
+            paintFont(context);
             return;
         }
         if (useLight) {
@@ -86,6 +90,36 @@ public final class Look {
             accent = tone(context, "system_accent1_200", accent);
             onAccent = tone(context, "system_accent1_800", onAccent);
             chip = tone(context, "system_neutral1_700", chip);
+        }
+        paintFont(context);
+    }
+
+    private static void paintFont(Context context) {
+        String fam = "sans";
+        String size = "m";
+        try {
+            if (context != null) {
+                android.content.SharedPreferences prefs = context.getSharedPreferences("probe", Context.MODE_PRIVATE);
+                fam = prefs.getString("font_family", "sans");
+                size = prefs.getString("font_scale", "m");
+            }
+        } catch (Throwable ignored) {
+        }
+        if ("serif".equals(fam)) {
+            face = android.graphics.Typeface.SERIF;
+        } else if ("mono".equals(fam)) {
+            face = android.graphics.Typeface.MONOSPACE;
+        } else {
+            face = android.graphics.Typeface.SANS_SERIF;
+        }
+        if ("s".equals(size)) {
+            fontScale = 0.85f;
+        } else if ("l".equals(size)) {
+            fontScale = 1.18f;
+        } else if ("xl".equals(size)) {
+            fontScale = 1.36f;
+        } else {
+            fontScale = 1f;
         }
     }
 
