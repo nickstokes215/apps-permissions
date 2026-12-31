@@ -150,8 +150,14 @@ public final class GrantActivity extends Activity {
     private TextView term;
     private ScrollView termScroll;
     private TextView termHead;
-    private final StringBuilder termLog = new StringBuilder();
+    private static final StringBuilder termLog = new StringBuilder();
+    private static GrantActivity live;
+    private static String keptQuery = "";
+    private static Boolean keptSystem;
+    private static String keptDialog = "";
     private boolean granting;
+    /** Выдача или отзыв ещё идут. Переживает складывание: новый экран не запускает вторую команду. */
+    private static boolean grantBusy;
     private final ArrayList<String> pendingDrop = new ArrayList<String>();
     private boolean showSystem = true;
     private String query = "";
@@ -162,7 +168,7 @@ public final class GrantActivity extends Activity {
     /** Дописывать терминал в файл. Очистка окна этот буфер не трогает. */
     private final StringBuilder fileBuf = new StringBuilder();
     private boolean fileFreshLine = true;
-    private String lastDrift = "";
+    private static String lastDrift = "";
     private final Object fileLock = new Object();
     private volatile boolean mirrorFile;
     private boolean fileErrorTold;
@@ -175,6 +181,25 @@ public final class GrantActivity extends Activity {
         if (savedInstanceState != null && savedInstanceState.containsKey("ui_frac")) {
             keptFrac = savedInstanceState.getFloat("ui_frac", keptFrac);
         }
+        if (savedInstanceState != null) {
+            if (savedInstanceState.containsKey("ui_query")) {
+                keptQuery = savedInstanceState.getString("ui_query", keptQuery);
+            }
+            if (savedInstanceState.containsKey("ui_dialog")) {
+                keptDialog = savedInstanceState.getString("ui_dialog", keptDialog);
+            }
+            if (savedInstanceState.containsKey("ui_system")) {
+                keptSystem = savedInstanceState.getBoolean("ui_system");
+            }
+            if (termLog.length() == 0 && savedInstanceState.containsKey("ui_term")) {
+                termLog.append(savedInstanceState.getString("ui_term", ""));
+            }
+        }
+        live = this;
+        if (keptSystem != null) {
+            showSystem = keptSystem;
+        }
+        query = keptQuery == null ? "" : keptQuery;
         Look.apply(this);
         if (!"1".equals(TargetStore.get(this, "grant_cleared_373", ""))) {
             TargetStore.put(this, KEY, "");
@@ -217,6 +242,7 @@ public final class GrantActivity extends Activity {
         Switch system = toggle(getString(R.string.show_system), showSystem);
         system.setOnCheckedChangeListener((button, checked) -> {
             showSystem = checked;
+            keptSystem = checked;
             show();
         });
         controls.addView(system);
@@ -241,6 +267,7 @@ public final class GrantActivity extends Activity {
         TextView rightsHint = text(getString(R.string.rights_hint), 12, false, Look.muted);
         rightsHint.setPadding(0, 0, 0, dp(4));
         controls.addView(rightsHint);
+        controls.addView(rightsGrid());
         String grantMode = TargetStore.get(this, "grant_mode", "full");
         if (grantMode == null || grantMode.length() == 0) {
             grantMode = "full";
@@ -283,7 +310,6 @@ public final class GrantActivity extends Activity {
             whichLp.topMargin = dp(4);
             whichLp.bottomMargin = dp(4);
             controls.addView(which, whichLp);
-            controls.addView(opt(getString(R.string.opt_links), getString(R.string.hint_links), "opt_links"));
         }
 
         FrameLayout searchBox = new FrameLayout(this);
@@ -316,6 +342,8 @@ public final class GrantActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         searchBoxLp.topMargin = dp(8);
         controls.addView(searchBox, searchBoxLp);
+        search.setText(query);
+        clearSearch.setVisibility(query.length() > 0 ? View.VISIBLE : View.GONE);
         search.addTextChangedListener(new android.text.TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -324,6 +352,7 @@ public final class GrantActivity extends Activity {
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 query = s == null ? "" : s.toString().trim().toLowerCase(Locale.ROOT);
+                keptQuery = query;
                 clearSearch.setVisibility(s != null && s.length() > 0 ? View.VISIBLE : View.GONE);
                 show();
             }
@@ -367,6 +396,7 @@ public final class GrantActivity extends Activity {
         list = new ListView(this);
         list.setDividerHeight(0);
         list.setClipToPadding(false);
+        list.setNestedScrollingEnabled(true);
         adapter = new BaseAdapter() {
             @Override
             public int getCount() {
@@ -469,25 +499,34 @@ public final class GrantActivity extends Activity {
         controls.addView(revokeHint);
 
         LinearLayout diagBox = buildDiagnostics();
-        if (wide) {
+        Fold fold = Fold.read(this);
+        if (fold.sideBySide() || fold.stacked()) {
             ScrollView left = new ScrollView(this);
             left.setFillViewport(true);
             left.addView(controls);
             ScrollView right = new ScrollView(this);
             right.setFillViewport(true);
             right.addView(diagBox);
-            page = right;
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setBackgroundColor(Look.bg);
-            LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-            LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-            rightLp.leftMargin = dp(10);
-            row.addView(left, leftLp);
-            row.addView(right, rightLp);
-            setContentView(row);
-            Screen.apply(this, row);
-            restoreScroll(right);
+            page = fold.stacked() ? left : right;
+            left.setNestedScrollingEnabled(true);
+            right.setNestedScrollingEnabled(true);
+            rollOwn(left);
+            if (fold.stacked()) {
+                LinearLayout column = new LinearLayout(this);
+                column.setOrientation(LinearLayout.VERTICAL);
+                column.setBackgroundColor(Look.bg);
+                Fold.fillStack(this, column, left, right);
+                setContentView(column);
+                Screen.apply(this, column);
+            } else {
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setBackgroundColor(Look.bg);
+                Fold.fillRow(this, row, left, right, true);
+                setContentView(row);
+                Screen.apply(this, row);
+            }
+            restoreScroll(page);
         } else {
             LinearLayout root = new LinearLayout(this);
             root.setOrientation(LinearLayout.VERTICAL);
@@ -508,6 +547,14 @@ public final class GrantActivity extends Activity {
         loadApps();
         show();
         loadStatus();
+        if (grantBusy) {
+            granting = true;
+        }
+        final String pendingDialog = keptDialog;
+        if (pendingDialog != null && pendingDialog.length() > 0 && page != null) {
+            keptDialog = "";
+            page.post(() -> reopenDialog(pendingDialog));
+        }
     }
 
     private int statusBar() {
@@ -547,10 +594,11 @@ public final class GrantActivity extends Activity {
         term.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         term.setTypeface(Typeface.MONOSPACE);
         term.setTextColor(Color.parseColor("#D7E6D4"));
-        term.setText("Ждёт команду.\n");
+        term.setText(termLog.length() > 0 ? termLog.toString() : "Ждёт команду.\n");
         termScroll = new ScrollView(this);
         termScroll.setBackgroundColor(Color.parseColor("#121410"));
         termScroll.setPadding(dp(8), dp(8), dp(8), dp(8));
+        termScroll.setNestedScrollingEnabled(true);
         termScroll.addView(term);
         LinearLayout.LayoutParams termLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(300));
@@ -1065,12 +1113,14 @@ public final class GrantActivity extends Activity {
             message = message + getString(R.string.revoke_system);
         }
         try {
-            new AlertDialog.Builder(this)
+            AlertDialog dialog = new AlertDialog.Builder(this)
                     .setTitle(getString(R.string.revoke_title))
                     .setMessage(message)
                     .setPositiveButton(getString(R.string.revoke_go), (d, w) -> revoke())
                     .setNegativeButton("Отмена", null)
-                    .show();
+                    .create();
+            track(dialog, "revoke");
+            dialog.show();
         } catch (Throwable t) {
             appendTerm("Окно подтверждения не открылось: " + t.getClass().getSimpleName()
                     + " " + t.getMessage() + "\n");
@@ -1079,7 +1129,7 @@ public final class GrantActivity extends Activity {
     }
 
     private void revoke() {
-        if (granting) {
+        if (granting || grantBusy) {
             return;
         }
         if (picked.size() == 0) {
@@ -1087,6 +1137,7 @@ public final class GrantActivity extends Activity {
             return;
         }
         granting = true;
+        grantBusy = true;
         mirrorFile = on("opt_logfile");
         Toast.makeText(this, getString(R.string.toast_started), Toast.LENGTH_SHORT).show();
         scrollToTerm();
@@ -1098,40 +1149,13 @@ public final class GrantActivity extends Activity {
             try {
                 body = revokeScript(frozen);
             } catch (Throwable t) {
-                runOnUiThread(() -> {
-                    granting = false;
-                    appendTerm("Сборка отзыва упала: " + t.getClass().getSimpleName()
-                            + " " + t.getMessage() + "\n");
-                    Toast.makeText(this, "Отзыв не запустился", Toast.LENGTH_LONG).show();
-                });
+                finishJob("Сборка отзыва упала: " + t.getClass().getSimpleName()
+                        + " " + t.getMessage() + "\n", frozen, new ArrayList<String>(pendingDrop), false, false);
                 return;
             }
             String error = execRoot(body);
             drainFile();
-            runOnUiThread(() -> {
-                granting = false;
-                if (error != null) {
-                    appendTerm(error + "\n");
-                    Toast.makeText(this, "Отзыв не запустился", Toast.LENGTH_LONG).show();
-                } else {
-                    if (!pendingDrop.isEmpty()) {
-                        picked.removeAll(pendingDrop);
-                        pendingDrop.clear();
-                        save();
-                    }
-                    previously.removeAll(frozen);
-                    StringBuilder sb = new StringBuilder();
-                    for (String s : previously) {
-                        if (sb.length() > 0) {
-                            sb.append(',');
-                        }
-                        sb.append(s);
-                    }
-                    TargetStore.put(this, "grant_previously", sb.toString());
-                    show();
-                }
-                showSummary();
-            });
+            finishJob(error, frozen, new ArrayList<String>(pendingDrop), false, true);
         }).start();
     }
 
@@ -1306,12 +1330,14 @@ public final class GrantActivity extends Activity {
             }
         }
         try {
-            new AlertDialog.Builder(this)
+            AlertDialog dialog = new AlertDialog.Builder(this)
                     .setTitle("Выдать права")
                     .setMessage("Будут выданы права этим приложениям:\n\n" + names)
                     .setPositiveButton("Выдать", (d, w) -> grant())
                     .setNegativeButton("Отмена", null)
-                    .show();
+                    .create();
+            track(dialog, "grant");
+            dialog.show();
         } catch (Throwable t) {
             appendTerm("Окно подтверждения не открылось: " + t.getClass().getSimpleName()
                     + " " + t.getMessage() + "\n");
@@ -1320,7 +1346,7 @@ public final class GrantActivity extends Activity {
     }
 
     private void grant() {
-        if (granting) {
+        if (granting || grantBusy) {
             return;
         }
         if (picked.size() == 0) {
@@ -1328,6 +1354,7 @@ public final class GrantActivity extends Activity {
             return;
         }
         granting = true;
+        grantBusy = true;
         mirrorFile = on("opt_logfile");
         Toast.makeText(this, getString(R.string.toast_started), Toast.LENGTH_SHORT).show();
         scrollToTerm();
@@ -1340,65 +1367,92 @@ public final class GrantActivity extends Activity {
             try {
                 script = script(battery, frozen);
             } catch (Throwable t) {
-                runOnUiThread(() -> {
-                    granting = false;
-                    appendTerm("Сборка команды упала: " + t.getClass().getSimpleName()
-                            + " " + t.getMessage() + "\n");
-                    Toast.makeText(this, "Выдача не запустилась", Toast.LENGTH_LONG).show();
-                });
+                finishJob("Сборка команды упала: " + t.getClass().getSimpleName()
+                        + " " + t.getMessage() + "\n", frozen, new ArrayList<String>(pendingDrop), true, false);
                 return;
             }
             String error = execRoot(script);
             drainFile();
-            runOnUiThread(() -> {
-                granting = false;
-                if (error != null) {
-                    appendTerm(error + "\n");
-                    if (mirrorFile) {
-                        synchronized (fileBuf) {
-                            fileBuf.append(error).append('\n');
-                        }
-                        drainFile();
-                    }
-                    Toast.makeText(this, "Выдача не запустилась", Toast.LENGTH_LONG).show();
-                } else {
-                    if (!pendingDrop.isEmpty()) {
-                        picked.removeAll(pendingDrop);
-                        pendingDrop.clear();
-                        save();
-                    }
-                    previously.addAll(frozen);
-                    if (on("grant_keep_prev")) {
-                        StringBuilder sb = new StringBuilder();
-                        for (String s : previously) {
-                            if (sb.length() > 0) sb.append(",");
-                            sb.append(s);
-                        }
-                        TargetStore.put(this, "grant_previously", sb.toString());
-                    } else {
-                        previously.clear();
-                        TargetStore.put(this, "grant_previously", "");
-                    }
-                    show();
-                }
-                showSummary();
-            });
+            finishJob(error, frozen, new ArrayList<String>(pendingDrop), true, true);
         }).start();
     }
 
+    /** Конец выдачи или отзыва. Садится на живой экран, если телефон успели сложить. */
+    private void finishJob(String error, ArrayList<String> frozen, ArrayList<String> drop, boolean grant, boolean ran) {
+        GrantActivity host = live != null ? live : this;
+        host.runOnUiThread(() -> {
+            GrantActivity now = live != null ? live : host;
+            grantBusy = false;
+            now.granting = false;
+            if (error != null) {
+                now.appendTerm(error.endsWith("\n") ? error : error + "\n");
+                if (grant && now.mirrorFile) {
+                    synchronized (now.fileBuf) {
+                        now.fileBuf.append(error).append('\n');
+                    }
+                    now.drainFile();
+                }
+                Toast.makeText(now, grant ? "Выдача не запустилась" : "Отзыв не запустился", Toast.LENGTH_LONG).show();
+            } else {
+                if (drop != null && !drop.isEmpty()) {
+                    now.picked.removeAll(drop);
+                    now.save();
+                }
+                if (grant) {
+                    now.previously.addAll(frozen);
+                    if (now.on("grant_keep_prev")) {
+                        StringBuilder sb = new StringBuilder();
+                        for (String s : now.previously) {
+                            if (sb.length() > 0) sb.append(",");
+                            sb.append(s);
+                        }
+                        TargetStore.put(now, "grant_previously", sb.toString());
+                    } else {
+                        now.previously.clear();
+                        TargetStore.put(now, "grant_previously", "");
+                    }
+                } else {
+                    now.previously.removeAll(frozen);
+                    StringBuilder sb = new StringBuilder();
+                    for (String s : now.previously) {
+                        if (sb.length() > 0) {
+                            sb.append(',');
+                        }
+                        sb.append(s);
+                    }
+                    TargetStore.put(now, "grant_previously", sb.toString());
+                }
+                now.show();
+            }
+            if (ran) {
+                now.keptDialog = "summary";
+                now.showSummary();
+            }
+        });
+    }
+
     private void appendTerm(String chunk) {
-        if (chunk == null || chunk.length() == 0 || term == null) {
+        if (chunk == null || chunk.length() == 0) {
             return;
         }
         termLog.append(chunk);
         if (termLog.length() > 240000) {
             termLog.delete(0, termLog.length() - 200000);
         }
-        try {
-            term.setText(termLog.toString());
-            termScroll.post(() -> termScroll.fullScroll(View.FOCUS_DOWN));
-        } catch (Throwable ignored) {
-        }
+        GrantActivity target = live != null ? live : this;
+        target.runOnUiThread(() -> {
+            GrantActivity now = live != null ? live : target;
+            if (now.term == null) {
+                return;
+            }
+            try {
+                now.term.setText(termLog.toString());
+                if (now.termScroll != null) {
+                    now.termScroll.post(() -> now.termScroll.fullScroll(View.FOCUS_DOWN));
+                }
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     private String script(boolean battery, ArrayList<String> pkgs) {
@@ -1981,6 +2035,70 @@ public final class GrantActivity extends Activity {
         boolean system;
     }
 
+    /** Сетка «Права доступа»: одна колонка на узком окне, две на среднем, три на широком. */
+    private View rightsGrid() {
+        String[][] modes = new String[][] {
+                {"opt_runtime", getString(R.string.opt_runtime)},
+                {"opt_special", getString(R.string.opt_special)},
+                {BATTERY, getString(R.string.opt_battery)},
+                {"opt_idle", getString(R.string.opt_idle)},
+                {"opt_popup", getString(R.string.opt_popup)},
+                {"opt_listener", getString(R.string.opt_listener)},
+                {"opt_access", getString(R.string.opt_access)},
+                {"opt_vpn", getString(R.string.opt_vpn)},
+                {"opt_admin", getString(R.string.opt_admin)},
+                {"opt_links", getString(R.string.opt_links)}
+        };
+        Switch[] switches = new Switch[modes.length];
+        for (int i = 0; i < modes.length; i++) {
+            final String key = modes[i][0];
+            Switch sw = toggle(modes[i][1], on(key));
+            sw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            sw.setOnCheckedChangeListener((button, checked) -> {
+                TargetStore.put(this, key, checked ? "1" : "0");
+                if (fullMode()) {
+                    TargetStore.put(this, "grant_mode", "pick");
+                    reopen();
+                }
+            });
+            switches[i] = sw;
+        }
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        addSwitchGrid(wrap, switches);
+        return wrap;
+    }
+
+    /** Короткие тумблеры в ряд. Пустые ячейки держат ширину последней строки. */
+    private void addSwitchGrid(LinearLayout box, Switch[] switches) {
+        int cols = Math.max(1, Fold.read(this).gridColumns());
+        LinearLayout row = null;
+        for (int i = 0; i < switches.length; i++) {
+            if (i % cols == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rowLp.topMargin = dp(2);
+                box.addView(row, rowLp);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i % cols != 0) {
+                lp.leftMargin = dp(6);
+            }
+            row.addView(switches[i], lp);
+        }
+        int rem = switches.length % cols;
+        if (rem != 0 && row != null) {
+            for (int i = rem; i < cols; i++) {
+                View pad = new View(this);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                lp.leftMargin = dp(6);
+                row.addView(pad, lp);
+            }
+        }
+    }
+
     /** Тумблер и короткая подпись под ним: что это за право и зачем его выдавать. */
     private LinearLayout opt(String label, String hint, String key) {
         LinearLayout box = new LinearLayout(this);
@@ -2012,9 +2130,46 @@ public final class GrantActivity extends Activity {
         hint.setPadding(0, dp(4), 0, dp(8));
         box.addView(hint);
         String mode = TargetStore.get(this, "theme_mode", "dark");
-        box.addView(choiceRow(new String[] {"dark", "light", "system"}, new int[] {
-                R.string.theme_dark, R.string.theme_light, R.string.theme_system
+        box.addView(choiceRow(new String[] {"system", "light", "dark"}, new int[] {
+                R.string.theme_system, R.string.theme_light, R.string.theme_dark
         }, mode, "theme_mode"));
+        Switch dynamic = toggle(getString(R.string.theme_dynamic),
+                !"0".equals(TargetStore.get(this, "theme_dynamic", "1")));
+        dynamic.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "theme_dynamic", checked ? "1" : "0");
+            reopen();
+        });
+        box.addView(dynamic);
+    }
+
+    private void reopenDialog(String token) {
+        if ("grant".equals(token)) {
+            confirmGrant();
+        } else if ("revoke".equals(token)) {
+            confirmRevoke();
+        } else if ("summary".equals(token)) {
+            showSummary();
+        } else if ("detail".equals(token)) {
+            showDetail(termLog.toString());
+        } else if ("pick".equals(token)) {
+            pickDialog();
+        }
+    }
+
+    /** Сгиб и поворот не должны сами закрывать окно. Закрытие руками флаг снимает. */
+    private void track(android.app.Dialog dialog, String token) {
+        keptDialog = token;
+        dialog.setOnDismissListener(d -> {
+            if (isChangingConfigurations()) {
+                return;
+            }
+            if (live != null && live != GrantActivity.this) {
+                return;
+            }
+            if (token.equals(keptDialog)) {
+                keptDialog = "";
+            }
+        });
     }
 
     private void reopen() {
@@ -2161,8 +2316,8 @@ public final class GrantActivity extends Activity {
             final String perms = groups[i][1];
             Switch sw = toggle(groups[i][0], groupOn(perms));
             groupSwitches[i] = sw;
-            box.addView(sw);
         }
+        addSwitchGrid(box, groupSwitches);
         TextView modeHead = text(en ? "Not a group" : "Это не группа", 16, true, Look.text);
         modeHead.setGravity(android.view.Gravity.CENTER);
         modeHead.setPadding(0, dp(12), 0, dp(4));
@@ -2171,8 +2326,8 @@ public final class GrantActivity extends Activity {
         for (int i = 0; i < modes.length; i++) {
             Switch sw = toggle(modes[i][1], !"0".equals(TargetStore.get(this, modes[i][0], "1")));
             modeSwitches[i] = sw;
-            box.addView(sw);
         }
+        addSwitchGrid(box, modeSwitches);
         Button save = button(en ? "Remember" : "Запомнить");
         save.setOnClickListener(v -> {
             for (int i = 0; i < groups.length; i++) {
@@ -2190,6 +2345,7 @@ public final class GrantActivity extends Activity {
         scroll.addView(box);
         scroll.setBackgroundColor(Look.bg);
         dialog.setContentView(scroll);
+        track(dialog, "pick");
         dialog.show();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
@@ -2311,6 +2467,22 @@ public final class GrantActivity extends Activity {
         if (keptFrac >= 0f) {
             out.putFloat("ui_frac", keptFrac);
         }
+        out.putString("ui_query", query == null ? "" : query);
+        out.putBoolean("ui_system", showSystem);
+        out.putString("ui_dialog", keptDialog == null ? "" : keptDialog);
+        String termText = termLog.toString();
+        if (termText.length() > 60000) {
+            termText = termText.substring(termText.length() - 60000);
+        }
+        out.putString("ui_term", termText);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (live == this) {
+            live = null;
+        }
+        super.onDestroy();
     }
 
     private String stamp() {
@@ -2657,13 +2829,12 @@ public final class GrantActivity extends Activity {
         btnLp.rightMargin = dp(16);
         btnLp.bottomMargin = dp(12);
         box.addView(close, btnLp);
+        track(dialog, "summary");
         dialog.show();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Look.bg));
         }
     }
-
-    /** Подробный отчёт: какое разрешение какому пакету встало. Открывается из «Подробнее». */
     private void showDetail(String log) {
         ScrollView scroll = new ScrollView(this);
         TextView body = text(detailReport(log), 13, false, Look.text);
@@ -2686,6 +2857,7 @@ public final class GrantActivity extends Activity {
         btnLp.rightMargin = dp(16);
         btnLp.bottomMargin = dp(12);
         box.addView(close, btnLp);
+        track(dialog, "detail");
         dialog.show();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Look.bg));

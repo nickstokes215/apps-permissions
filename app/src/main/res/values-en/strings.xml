@@ -39,6 +39,7 @@
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="theme_system">System</string>
+    <string name="theme_dynamic">Material You dynamic colors</string>
     <string name="lang_system">System language</string>
     <string name="lang_ru">Русский</string>
     <string name="lang_en">English</string>

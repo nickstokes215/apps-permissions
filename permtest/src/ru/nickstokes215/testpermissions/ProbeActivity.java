@@ -35,6 +35,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -50,7 +51,7 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.24. «Запросить все» идёт по каждому диалогу опасных прав, затем шаги, пульс и тренировки через root. Окно Health Connect не открывается. VPN эта кнопка не открывает.
+ * Версия 1.25. «Запросить все» идёт по каждому диалогу опасных прав, затем шаги, пульс и тренировки через root. Окно Health Connect не открывается. VPN эта кнопка не открывает.
  * Уже включённый VPN этот экран сам не гасит: VpnService.prepare на старте не вызывается.
  * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
@@ -64,7 +65,8 @@ public final class ProbeActivity extends Activity {
 
     private LinearLayout list;
     private LinearLayout accessBox;
-    private boolean asking;
+    private static boolean asking;
+    private static ProbeActivity probeLive;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView speedView;
     private EditText noteTitle;
@@ -74,13 +76,15 @@ public final class ProbeActivity extends Activity {
     private EditText callNumber;
     private EditText smsNumber;
     private EditText smsBody;
-    private final ArrayList<String> rootLines = new ArrayList<String>();
-    private final ArrayList<Integer> rootColors = new ArrayList<Integer>();
+    private static final ArrayList<String> rootLines = new ArrayList<String>();
+    private static final ArrayList<Integer> rootColors = new ArrayList<Integer>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         setTheme(android.R.style.Theme_DeviceDefault);
         super.onCreate(savedInstanceState);
+        probeLive = this;
+        Look.apply(this);
         if (savedInstanceState != null && savedInstanceState.containsKey("ui_frac")) {
             keptFrac = savedInstanceState.getFloat("ui_frac", keptFrac);
         }
@@ -92,12 +96,13 @@ public final class ProbeActivity extends Activity {
         root.addView(title);
         boolean detailed = detailed();
         TextView lead = line(detailed
-                ? "Пакет ru.nickstokes215.testpermissions, версия 1.24. Стенд читает, что система записала этому пакету, и умеет сам пройти диалоги. Зелёное — запись принята и этот экран её увидел. Красное — отказ в том, что пакет просит диалогом, appops или pm grant. Серое «подпись» — право лежит в манифесте, прошивка обычному пакету его не сохраняет. Жёлтое — режим объявлен, экран его не читает. Серое и жёлтое в отказы не входят. ADD_VOICEMAIL синий: это право оператора. «Запросить все» открывает по очереди каждый диалог опасных прав, группа за группой, затем через root пишет шаги, пульс и тренировки. Экран «Требуется обновление» у «Здоровья и спорта» не открывается: пока контроллер в бете, он не принимает сторонний пакет. Экраны спецдоступа и VPN остаются на своих кнопках. Сегмент «Фоновая активность» проверяет службы, будильник, корзину, полный экран, буфер, оверлей и датчики на практике."
-                : "Пакет ru.nickstokes215.testpermissions, версия 1.24. Зелёное — принято. Красное — отказ. Серое — подпись. «Запросить все» идёт по диалогам, потом шаги, пульс и тренировки через root.",
+                ? "Пакет ru.nickstokes215.testpermissions, версия 1.25. Стенд читает, что система записала этому пакету, и умеет сам пройти диалоги. Зелёное — запись принята и этот экран её увидел. Красное — отказ в том, что пакет просит диалогом, appops или pm grant. Серое «подпись» — право лежит в манифесте, прошивка обычному пакету его не сохраняет. Жёлтое — режим объявлен, экран его не читает. Серое и жёлтое в отказы не входят. ADD_VOICEMAIL синий: это право оператора. «Запросить все» открывает по очереди каждый диалог опасных прав, группа за группой, затем через root пишет шаги, пульс и тренировки. Экран «Требуется обновление» у «Здоровья и спорта» не открывается: пока контроллер в бете, он не принимает сторонний пакет. Экраны спецдоступа и VPN остаются на своих кнопках. Сегмент «Фоновая активность» проверяет службы, будильник, корзину, полный экран, буфер, оверлей и датчики на практике."
+                : "Пакет ru.nickstokes215.testpermissions, версия 1.25. Зелёное — принято. Красное — отказ. Серое — подпись. «Запросить все» идёт по диалогам, потом шаги, пульс и тренировки через root.",
                 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
         root.addView(modeRow(detailed));
+        root.addView(themeRow());
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         Button ask = button("Запросить все");
@@ -121,19 +126,53 @@ public final class ProbeActivity extends Activity {
         root.addView(extra2);
         LinearLayout segments = new LinearLayout(this);
         segments.setOrientation(LinearLayout.VERTICAL);
-        placeSegments(segments, detailed);
-        if (wideInner()) {
-            setContentView(foldPage(root, segments));
-        } else {
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        Fold fold = Fold.read(this);
+        boolean split = fold.sideBySide() || fold.stacked();
+        placeSegments(segments, split ? side : null, detailed);
+        if (!split) {
             root.addView(segments);
+            root.addView(side);
             ScrollView scroll = new ScrollView(this);
             scroll.setFillViewport(true);
             scroll.setClipToPadding(true);
+            scroll.setNestedScrollingEnabled(true);
             scroll.addView(root, new ScrollView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            scroll.setBackgroundColor(0xFF000000);
+            scroll.setBackgroundColor(Look.bg);
             applyBars(scroll);
             setContentView(scroll);
+        } else {
+            root.addView(segments);
+            ScrollView left = new ScrollView(this);
+            left.setFillViewport(true);
+            left.setNestedScrollingEnabled(true);
+            left.addView(root);
+            ScrollView right = new ScrollView(this);
+            right.setFillViewport(true);
+            right.setNestedScrollingEnabled(true);
+            right.addView(side);
+            sideScroll = right;
+            LinearLayout frame = new LinearLayout(this);
+            frame.setBackgroundColor(Look.bg);
+            if (fold.stacked()) {
+                Fold.fillStack(this, frame, left, right);
+            } else {
+                Fold.fillRow(this, frame, left, right, true);
+            }
+            applyBars(frame);
+            setContentView(frame);
+            if (keptRight >= 0f) {
+                final float frac = keptRight;
+                right.post(() -> right.post(() -> {
+                    View child = right.getChildAt(0);
+                    int range = child == null ? 0 : child.getHeight() - right.getHeight();
+                    if (range > 0) {
+                        right.scrollTo(0, Math.round(frac * range));
+                    }
+                }));
+            }
         }
         bindScroll(getWindow().getDecorView());
         showOpened(getIntent());
@@ -181,7 +220,7 @@ public final class ProbeActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xFF000000);
+        scroll.setBackgroundColor(Look.bg);
         scroll.addView(page, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         applyBars(scroll);
@@ -192,36 +231,40 @@ public final class ProbeActivity extends Activity {
             "root", "lsp", "calls", "speed", "cast", "notes", "toasts", "shot", "asks", "links", "detail", "live", "install"
     };
 
-    private void placeSegments(LinearLayout host, boolean detailed) {
+    private void placeSegments(LinearLayout host, LinearLayout side, boolean detailed) {
         java.util.ArrayList<String> order = segmentOrder();
         for (int i = 0; i < order.size(); i++) {
             String id = order.get(i);
+            LinearLayout target = host;
+            if (side != null && ("root".equals(id) || "detail".equals(id))) {
+                target = side;
+            }
             if ("root".equals(id)) {
-                addRootDiag(host, detailed);
+                addRootDiag(target, detailed);
             } else if ("lsp".equals(id)) {
-                addLsp(host, detailed);
+                addLsp(target, detailed);
             } else if ("calls".equals(id)) {
-                addCalls(host, detailed);
+                addCalls(target, detailed);
             } else if ("speed".equals(id)) {
-                addSpeed(host, detailed);
+                addSpeed(target, detailed);
             } else if ("cast".equals(id)) {
-                addCast(host, detailed);
+                addCast(target, detailed);
             } else if ("notes".equals(id)) {
-                addNotes(host, detailed);
+                addNotes(target, detailed);
             } else if ("toasts".equals(id)) {
-                addToasts(host, detailed);
+                addToasts(target, detailed);
             } else if ("shot".equals(id)) {
-                addSnapshotCard(host, detailed);
+                addSnapshotCard(target, detailed);
             } else if ("asks".equals(id)) {
-                addCatalog(host, detailed);
+                addCatalog(target, detailed);
             } else if ("links".equals(id)) {
-                addLinks(host, detailed);
+                addLinks(target, detailed);
             } else if ("detail".equals(id)) {
-                addDetail(host, detailed);
+                addDetail(target, detailed);
             } else if ("live".equals(id)) {
-                LiveLab.mount(this, host, detailed);
+                LiveLab.mount(this, target, detailed);
             } else if ("install".equals(id)) {
-                addInstall(host, detailed);
+                addInstall(target, detailed);
             }
         }
     }
@@ -312,7 +355,7 @@ public final class ProbeActivity extends Activity {
     private void openOrder() {
         Dialog dialog = new Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar);
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(0xFF000000);
+        scroll.setBackgroundColor(Look.bg);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(24), dp(16), dp(24));
@@ -519,7 +562,7 @@ public final class ProbeActivity extends Activity {
         rightScroll.addView(right);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setBackgroundColor(0xFF000000);
+        row.setBackgroundColor(Look.bg);
         row.addView(leftScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         rightLp.leftMargin = dp(12);
@@ -645,8 +688,8 @@ public final class ProbeActivity extends Activity {
         }
     }
 
-    private final java.util.ArrayList<String[]> askBatches = new java.util.ArrayList<String[]>();
-    private int askAt;
+    private static final java.util.ArrayList<String[]> askBatches = new java.util.ArrayList<String[]>();
+    private static int askAt;
 
     /** По одному диалогу на группу. Следующий запрос ставится после возврата экрана, иначе система глотает его. */
     private void beginAskAll() {
@@ -1138,11 +1181,13 @@ public final class ProbeActivity extends Activity {
         final String script = rootScript();
         new Thread(() -> {
             String out = runSu(script);
-            runOnUiThread(() -> {
+            ProbeActivity target = probeLive != null ? probeLive : ProbeActivity.this;
+            target.runOnUiThread(() -> {
+                ProbeActivity now = probeLive != null ? probeLive : target;
                 rootLines.clear();
                 rootColors.clear();
-                parseRoot(out);
-                show();
+                now.parseRoot(out);
+                now.show();
             });
         }).start();
     }
@@ -1472,13 +1517,59 @@ public final class ProbeActivity extends Activity {
         return row;
     }
 
+    /** Системная, светлая, тёмная и тумблер Material You. Хранится в probe, по умолчанию системная и динамическая. */
+    private LinearLayout themeRow() {
+        android.content.SharedPreferences prefs = getSharedPreferences("probe", MODE_PRIVATE);
+        String mode = prefs.getString("theme_mode", "system");
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        String[] values = {"system", "light", "dark"};
+        String[] labels = {"Системная", "Светлая", "Тёмная"};
+        for (int i = 0; i < values.length; i++) {
+            final String value = values[i];
+            Button choice = button(labels[i]);
+            if (value.equals(mode)) {
+                choice.setTextColor(Look.onAccent);
+                GradientDrawable mark = new GradientDrawable();
+                mark.setColor(Look.accent);
+                mark.setCornerRadius(dp(16));
+                choice.setBackground(mark);
+            }
+            choice.setOnClickListener(v -> {
+                if (value.equals(prefs.getString("theme_mode", "system"))) {
+                    return;
+                }
+                prefs.edit().putString("theme_mode", value).apply();
+                recreate();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) {
+                lp.leftMargin = dp(6);
+            }
+            row.addView(choice, lp);
+        }
+        wrap.addView(row);
+        Switch dynamic = new Switch(this);
+        dynamic.setText("Динамические цвета Material You");
+        dynamic.setTextColor(Look.text);
+        dynamic.setChecked(prefs.getBoolean("theme_dynamic", true));
+        dynamic.setOnCheckedChangeListener((button, checked) -> {
+            prefs.edit().putBoolean("theme_dynamic", checked).apply();
+            recreate();
+        });
+        wrap.addView(dynamic);
+        return wrap;
+    }
+
     private EditText field(String value, String hint) {
         EditText edit = new EditText(this);
         edit.setText(value);
         edit.setHint(hint);
         edit.setSingleLine(true);
-        edit.setTextColor(0xFFFFFFFF);
-        edit.setHintTextColor(0xFF8A8A8A);
+        edit.setTextColor(Look.text);
+        edit.setHintTextColor(Look.muted);
         return edit;
     }
 
@@ -1667,7 +1758,7 @@ public final class ProbeActivity extends Activity {
                     conn = (java.net.HttpURLConnection) new java.net.URL(urls[i]).openConnection();
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(20000);
-                    conn.setRequestProperty("User-Agent", "TestPermissions/1.24");
+                    conn.setRequestProperty("User-Agent", "TestPermissions/1.25");
                     java.io.InputStream in = conn.getInputStream();
                     byte[] buf = new byte[16384];
                     long bytes = 0;
@@ -2137,6 +2228,11 @@ public final class ProbeActivity extends Activity {
     }
 
     private TextView line(String text, int sp, boolean bold, int color) {
+        if (color == 0xFFFFFFFF) {
+            color = Look.text;
+        } else if (color == 0xFFB5B5B5) {
+            color = Look.body;
+        }
         TextView view = new TextView(this);
         view.setText(text);
         view.setTextSize(sp + 2);
@@ -2152,6 +2248,12 @@ public final class ProbeActivity extends Activity {
         view.setText(label);
         view.setAllCaps(false);
         view.setTextSize(16);
+        view.setTextColor(Look.text);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Look.card);
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(Math.max(1, dp(1)), Look.line);
+        view.setBackground(bg);
         return view;
     }
 
@@ -2314,7 +2416,9 @@ public final class ProbeActivity extends Activity {
 
     /** Доля прокрутки. Сырые пиксели на складном после поворота уезжают. */
     private static float keptFrac = -1f;
+    private static float keptRight = -1f;
     private ScrollView pageScroll;
+    private ScrollView sideScroll;
 
     private void bindScroll(View content) {
         pageScroll = findScroll(content);
@@ -2343,6 +2447,13 @@ public final class ProbeActivity extends Activity {
         if (range > 8) {
             keptFrac = pageScroll.getScrollY() / (float) range;
         }
+        if (sideScroll != null) {
+            View sideChild = sideScroll.getChildAt(0);
+            int sideRange = sideChild == null ? 0 : sideChild.getHeight() - sideScroll.getHeight();
+            if (sideRange > 8) {
+                keptRight = sideScroll.getScrollY() / (float) sideRange;
+            }
+        }
     }
 
     private ScrollView findScroll(View view) {
@@ -2363,6 +2474,9 @@ public final class ProbeActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (probeLive == this) {
+            probeLive = null;
+        }
         stopLspWait();
         handler.removeCallbacks(castTick);
         inFront = false;
@@ -2403,7 +2517,11 @@ public final class ProbeActivity extends Activity {
     private android.widget.ProgressBar rootProgress;
     private TextView rootStatus;
     private TextView rootDetail;
-    private String rootReport = "";
+    private static String rootReport = "";
+    private static String keptRootHeadline = "";
+    private static String keptRootBody = "";
+    private static int keptRootColor;
+    private static boolean rootBusyFlag;
     private boolean rootBusy;
     private boolean a11yBusy;
     private TextView a11yLine;
@@ -2431,14 +2549,27 @@ public final class ProbeActivity extends Activity {
         rootDetail.setTypeface(android.graphics.Typeface.MONOSPACE);
         rootDetail.setTextIsSelectable(true);
         root.addView(rootDetail);
+        if (keptRootHeadline.length() > 0) {
+            rootStatus.setText(keptRootHeadline);
+            rootStatus.setTextColor(keptRootColor == 0 ? Look.text : keptRootColor);
+            rootDetail.setText(keptRootBody.length() == 0 ? "Нажми «Проверить root»." : keptRootBody);
+        }
+        if (rootBusyFlag) {
+            rootButton.setEnabled(false);
+            rootButton.setText("Проверяю…");
+            rootProgress.setVisibility(android.view.View.VISIBLE);
+            rootStatus.setText("Идёт проверка. Если менеджер спросит разрешение, нажми «Разрешить». Жду до 12 с.");
+            rootStatus.setTextColor(AMBER);
+        }
         mount(page, root);
     }
 
     private void runRootDiag() {
-        if (rootBusy) {
+        if (rootBusy || rootBusyFlag) {
             return;
         }
         rootBusy = true;
+        rootBusyFlag = true;
         rootButton.setEnabled(false);
         rootButton.setText("Проверяю…");
         rootProgress.setVisibility(android.view.View.VISIBLE);
@@ -2453,20 +2584,35 @@ public final class ProbeActivity extends Activity {
                 report = new RootDiag.Report("Root не получен • ошибка проверки", text, RED);
             }
             final RootDiag.Report ready = report;
-            runOnUiThread(() -> {
-                if (isFinishing()) {
-                    return;
-                }
-                rootBusy = false;
-                rootButton.setEnabled(true);
-                rootButton.setText("Проверить root");
-                rootProgress.setVisibility(android.view.View.GONE);
-                rootReport = ready.full();
-                rootStatus.setText(ready.headline);
-                rootStatus.setTextColor(ready.color);
-                rootDetail.setText(ready.body);
+            ProbeActivity target = probeLive != null ? probeLive : ProbeActivity.this;
+            target.runOnUiThread(() -> {
+                ProbeActivity now = probeLive != null ? probeLive : target;
+                now.applyRootReport(ready);
             });
         }).start();
+    }
+
+    private void applyRootReport(RootDiag.Report ready) {
+        rootBusy = false;
+        rootBusyFlag = false;
+        keptRootHeadline = ready.headline == null ? "" : ready.headline;
+        keptRootBody = ready.body == null ? "" : ready.body;
+        keptRootColor = ready.color;
+        rootReport = ready.full();
+        if (rootButton != null) {
+            rootButton.setEnabled(true);
+            rootButton.setText("Проверить root");
+        }
+        if (rootProgress != null) {
+            rootProgress.setVisibility(android.view.View.GONE);
+        }
+        if (rootStatus != null) {
+            rootStatus.setText(keptRootHeadline);
+            rootStatus.setTextColor(ready.color);
+        }
+        if (rootDetail != null) {
+            rootDetail.setText(keptRootBody);
+        }
     }
 
     private void copyRootReport() {
