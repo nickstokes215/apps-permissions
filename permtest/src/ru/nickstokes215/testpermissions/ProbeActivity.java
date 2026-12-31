@@ -50,7 +50,7 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.22. «Запросить все» идёт по каждому диалогу опасных прав, потом открывает Health Connect. VPN эта кнопка не открывает.
+ * Версия 1.24. «Запросить все» идёт по каждому диалогу опасных прав, затем шаги, пульс и тренировки через root. Окно Health Connect не открывается. VPN эта кнопка не открывает.
  * Уже включённый VPN этот экран сам не гасит: VpnService.prepare на старте не вызывается.
  * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
@@ -81,6 +81,9 @@ public final class ProbeActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         setTheme(android.R.style.Theme_DeviceDefault);
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null && savedInstanceState.containsKey("ui_frac")) {
+            keptFrac = savedInstanceState.getFloat("ui_frac", keptFrac);
+        }
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(0, 0, 0, dp(24));
@@ -89,8 +92,8 @@ public final class ProbeActivity extends Activity {
         root.addView(title);
         boolean detailed = detailed();
         TextView lead = line(detailed
-                ? "Пакет ru.nickstokes215.testpermissions, версия 1.22. Стенд читает, что система записала этому пакету, и умеет сам пройти диалоги. Зелёное — запись принята и этот экран её увидел. Красное — отказ в том, что пакет просит диалогом, appops или pm grant. Серое «подпись» — право лежит в манифесте, прошивка обычному пакету его не сохраняет. Жёлтое — режим объявлен, экран его не читает. Серое и жёлтое в отказы не входят. ADD_VOICEMAIL синий: это право оператора. «Запросить все» открывает по очереди каждый диалог опасных прав, группа за группой, затем окно Health Connect: шаги, пульс, тренировки. Экраны спецдоступа и VPN остаются на своих кнопках."
-                : "Пакет ru.nickstokes215.testpermissions, версия 1.22. Зелёное — принято. Красное — отказ. Серое — подпись. «Запросить все» идёт по диалогам, потом шаги, пульс и тренировки.",
+                ? "Пакет ru.nickstokes215.testpermissions, версия 1.24. Стенд читает, что система записала этому пакету, и умеет сам пройти диалоги. Зелёное — запись принята и этот экран её увидел. Красное — отказ в том, что пакет просит диалогом, appops или pm grant. Серое «подпись» — право лежит в манифесте, прошивка обычному пакету его не сохраняет. Жёлтое — режим объявлен, экран его не читает. Серое и жёлтое в отказы не входят. ADD_VOICEMAIL синий: это право оператора. «Запросить все» открывает по очереди каждый диалог опасных прав, группа за группой, затем через root пишет шаги, пульс и тренировки. Экран «Требуется обновление» у «Здоровья и спорта» не открывается: пока контроллер в бете, он не принимает сторонний пакет. Экраны спецдоступа и VPN остаются на своих кнопках. Сегмент «Фоновая активность» проверяет службы, будильник, корзину, полный экран, буфер, оверлей и датчики на практике."
+                : "Пакет ru.nickstokes215.testpermissions, версия 1.24. Зелёное — принято. Красное — отказ. Серое — подпись. «Запросить все» идёт по диалогам, потом шаги, пульс и тренировки через root.",
                 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
@@ -132,6 +135,7 @@ public final class ProbeActivity extends Activity {
             applyBars(scroll);
             setContentView(scroll);
         }
+        bindScroll(getWindow().getDecorView());
         showOpened(getIntent());
     }
 
@@ -142,10 +146,12 @@ public final class ProbeActivity extends Activity {
         showOpened(intent);
     }
 
-    /** Внутренний экран складного. Внешний узкий, flex низкий — одна колонка. */
+    /** Внутренний экран складного. Внешний узкий и flex через шарнир — одна колонка, иначе жест застревает. */
     private boolean wideInner() {
         android.content.res.Configuration configuration = getResources().getConfiguration();
-        return configuration.screenWidthDp >= 600 && configuration.screenHeightDp >= 520;
+        int width = configuration.screenWidthDp;
+        int height = configuration.screenHeightDp;
+        return width >= 600 && height >= 520;
     }
 
     /** Шапка на всю ширину, сегменты двумя колонками внутри одной прокрутки. Вложенных списков нет: на складном так не застревает жест. */
@@ -183,7 +189,7 @@ public final class ProbeActivity extends Activity {
     }
 
     private static final String[] SEGMENT_IDS = {
-            "root", "lsp", "calls", "speed", "cast", "notes", "toasts", "shot", "asks", "links", "detail", "install"
+            "root", "lsp", "calls", "speed", "cast", "notes", "toasts", "shot", "asks", "links", "detail", "live", "install"
     };
 
     private void placeSegments(LinearLayout host, boolean detailed) {
@@ -212,6 +218,8 @@ public final class ProbeActivity extends Activity {
                 addLinks(host, detailed);
             } else if ("detail".equals(id)) {
                 addDetail(host, detailed);
+            } else if ("live".equals(id)) {
+                LiveLab.mount(this, host, detailed);
             } else if ("install".equals(id)) {
                 addInstall(host, detailed);
             }
@@ -250,7 +258,12 @@ public final class ProbeActivity extends Activity {
         for (int i = 0; i < SEGMENT_IDS.length; i++) {
             String id = SEGMENT_IDS[i];
             if (!order.contains(id) && !"install".equals(id)) {
-                order.add(id);
+                int at = order.indexOf("install");
+                if (at >= 0) {
+                    order.add(at, id);
+                } else {
+                    order.add(id);
+                }
             }
         }
         if (!order.contains("install")) {
@@ -280,6 +293,7 @@ public final class ProbeActivity extends Activity {
         if ("asks".equals(id)) return "Запросы по одному";
         if ("links".equals(id)) return "Поддерживаемые ссылки";
         if ("detail".equals(id)) return "Детальная проверка";
+        if ("live".equals(id)) return "Фоновая активность";
         if ("install".equals(id)) return "Установка";
         return id;
     }
@@ -522,7 +536,8 @@ public final class ProbeActivity extends Activity {
             int left = 0;
             int right = 0;
             if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+            android.graphics.Insets bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 top = bars.top;
                 bottom = bars.bottom;
                 left = bars.left;
@@ -561,6 +576,7 @@ public final class ProbeActivity extends Activity {
     @Override
     protected void onPause() {
         inFront = false;
+        rememberFraction();
         super.onPause();
     }
 
@@ -741,6 +757,10 @@ public final class ProbeActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        if (code == LiveLab.REQ_CAM || code == LiveLab.REQ_LOC || code == LiveLab.REQ_PHOTO) {
+            LiveLab.onPermission(this, code);
+            return;
+        }
         if (code == 78) {
             openHealthConnect(false);
             show();
@@ -1647,7 +1667,7 @@ public final class ProbeActivity extends Activity {
                     conn = (java.net.HttpURLConnection) new java.net.URL(urls[i]).openConnection();
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(20000);
-                    conn.setRequestProperty("User-Agent", "TestPermissions/1.22");
+                    conn.setRequestProperty("User-Agent", "TestPermissions/1.24");
                     java.io.InputStream in = conn.getInputStream();
                     byte[] buf = new byte[16384];
                     long bytes = 0;
@@ -1688,7 +1708,7 @@ public final class ProbeActivity extends Activity {
     private void addCatalog(LinearLayout page, boolean detailed) {
         LinearLayout root = openSegment("Запросы по одному");
         if (detailed) {
-            root.addView(line("Каждая кнопка открывает свой запрос. «Запросить все» наверху идёт отдельно: группа за группой, потом окно Health Connect. Чужое право (Termux, Shizuku, Tasker) рисует диалог, когда на телефоне стоит владелец этого права. Спецдоступ открывает системную страницу и включает пункт там. Кнопка VPN вызывает системный запрос туннеля. Если VPN уже работает, сначала вопрос: на OxygenOS этот запрос может оборвать текущее подключение.", 14, false, 0xFFB5B5B5));
+            root.addView(line("Каждая кнопка открывает свой запрос. «Запросить все» наверху идёт отдельно: группа за группой, потом root пишет шаги, пульс и тренировки и не открывает экран «Требуется обновление». Чужое право (Termux, Shizuku, Tasker) рисует диалог, когда на телефоне стоит владелец этого права. Спецдоступ открывает системную страницу и включает пункт там. Кнопка VPN вызывает системный запрос туннеля. Если VPN уже работает, сначала вопрос: на OxygenOS этот запрос может оборвать текущее подключение. Живой прогон служб, будильника, буфера и датчиков — в сегменте «Фоновая активность», эти кнопки его не подменяют.", 14, false, 0xFFB5B5B5));
         } else {
             root.addView(line("Один запрос на кнопку. «Запросить все» идёт сверху, по диалогам.", 14, false, 0xFFB5B5B5));
         }
@@ -1706,37 +1726,37 @@ public final class ProbeActivity extends Activity {
                 "Страница точных будильников. Кнопка открывает список, галочку ставишь там. Система показывает пакет в списке, когда он не спрятан правилом батареи. Точный будильник потом будит процесс в назначенную секунду.",
                 this::askAlarms);
         catalog(root, compact, "Управление Wi-Fi",
-                "Страница CHANGE_WIFI_STATE: пакету можно разрешить включать и выключать Wi-Fi. Имя сети и пароль живут в других местах.",
+                "CHANGE_WIFI_STATE. Страница разрешает этому пакету включать и выключать Wi-Fi и менять его состояние. Имя сети, пароль и сохранённые точки здесь не выдаются: они живут в других правах. Если на OxygenOS отдельного экрана нет, откроется общий Wi-Fi. Право в манифесте уже есть. Галочку ставит система на своей странице, обычного диалога «разрешить» у этого пункта нет.",
                 this::askWifi);
         catalog(root, compact, "Премиум-SMS",
-                "Список платных SMS. Система показывает пакет здесь после своей записи. Право в манифесте держит место в списке, галочку ставит эта страница.",
+                "SMS_FINANCIAL_TRANSACTIONS, платные короткие номера. Пакет появляется в списке, только если право объявлено в манифесте. Галочку ставит эта страница, обычный pm grant её часто не заменяет. Чужие пакеты список не чистит. Пока галочки нет, отправка на платный номер этим пакетом будет отказана.",
                 this::askPremium);
         catalog(root, compact, "NFC-метка",
                 "Страница NFC. Фильтр метки уже объявлен в манифесте: text/plain, TECH и TAG. В списке «запуск меткой» пакет появляется после отдельной записи системы. Эта кнопка открывает страницу, где эту запись включают.",
                 this::askNfc);
         catalog(root, compact, "Данные об использовании",
-                "Статистика использования: сколько какие приложения были на экране. Лаунчеры и экономия батареи читают её отсюда. Включается в общем списке.",
+                "PACKAGE_USAGE_STATS. Статистика: сколько какое приложение было на экране и когда его открывали. Лаунчеры и экономия батареи читают её отсюда. Это не доступ к файлам и не корзина App Standby: корзину своего пакета читает сегмент «Фоновая активность». Включается в общем списке. Без галочки UsageStatsManager для чужих пакетов пустой.",
                 this::askUsage);
         catalog(root, compact, "Установка пакетов",
-                "Право ставить APK из этого пакета. Страница «неизвестные приложения» пишет разрешение именно ему. Дальше установка идёт через его запрос, не через магазин.",
+                "REQUEST_INSTALL_PACKAGES. Страница «неизвестные приложения» пишет разрешение ставить APK именно этому пакету. Дальше установка идёт его запросом, не через магазин. Это не INSTALL_PACKAGES подписи системы и не запись установщика com.android.vending: ту делает сегмент «Установка» через root, команда там написана целиком.",
                 this::askInstall);
         catalog(root, compact, "Энергосбережение",
-                "Диалог «не экономить батарею». Система зовёт его сама. Если пакет уже в белом списке, окно закрывается сразу и в детальной проверке строка уже зелёная.",
+                "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS. Диалог «не экономить батарею» для этого пакета. Если он уже в белом списке, окно закрывается сразу, а в детальной проверке строка уже зелёная. Это не App Standby Bucket и не гибернация: их смотрит сегмент «Фоновая активность». Чужие пакеты из белого списка не выкидываются.",
                 this::askBattery);
         catalog(root, compact, "Не беспокоить",
-                "Доступ к политике «Не беспокоить». После включения пакет читает и меняет правила тишины через NotificationManager.",
+                "ACCESS_NOTIFICATION_POLICY. После включения пакет читает и меняет правила «Не беспокоить»: режим тишины, исключения, приоритет. Это не слушатель чужих уведомлений. Слушатель включается соседней кнопкой и пишет службу в enabled_notification_listeners. Без этой галочки смена политики вернёт отказ.",
                 this::askDnd);
         catalog(root, compact, "Слушатель уведомлений",
-                "Список доступа к уведомлениям. Служба этого пакета объявлена. Включение пишет её в enabled_notification_listeners, и она начинает видеть чужие уведомления. Чужие службы список не трогает.",
+                "Список доступа к уведомлениям. Служба ListenService этого пакета объявлена и сама по себе пустая, кроме кольца последних заголовков для сегмента «Фоновая активность». Включение пишет её в enabled_notification_listeners. Чужие службы список не трогает. На Android 13–15 sideload без ACCESS_RESTRICTED_SETTINGS в этот список часто не пускают: флаг ставит «Выдача привилегий», не эта кнопка.",
                 this::askListener);
         catalog(root, compact, "Специальные возможности",
                 "Список служб. Служба этого пакета пустая: события она не разбирает, пункт нужен, чтобы его включили и строка в детальной проверке стала зелёной. Обновление пакета снимает галочку. Ниже в этом сегменте кнопка через root пишет её обратно.",
                 () -> openFirst(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         catalog(root, compact, "Администратор устройства",
-                "Запрос администратора этого пакета. Первый раз открывается согласие, дальше — список администраторов, где переключатель уже стоит.",
+                "Запрос администратора, которого этот пакет объявил в манифесте. Первый раз открывается согласие, дальше — список «Приложения администратора», где переключатель уже стоит. Чужого администратора кнопка не включает. Снять потом можно только из того списка или из самого приложения. Обычный отзыв прав администратора не снимает, данные пакета при этом не стираются.",
                 () -> openScreen(0));
         catalog(root, compact, "Полный экран уведомления",
-                "Право показывать уведомление на весь экран, как входящий. На Android 14 это своя страница. Кнопка открывает её, галочка пишется туда.",
+                "USE_FULL_SCREEN_INTENT. Право показать уведомление на весь экран, как входящий, в том числе на блокировке. С Android 14 его перестали давать всем подряд: кнопка открывает страницу именно этого пакета, галочка пишется туда. Живой пробой с паузой 5 секунд, чтобы успеть погасить экран, лежит в «Фоновой активности». Без галочки интент схлопывается в обычную шторку.",
                 this::askFullScreen);
         catalog(root, compact, "VPN",
                 "Системный запрос туннеля. Служба VPN у пакета пустая: согласие записывается, свой туннель она не поднимает. Если другой VPN уже работает, сначала вопрос, потому что на OxygenOS этот запрос может оборвать текущее подключение. Зелёная строка в детальной проверке — режим android:activate_vpn уже allow.",
@@ -1751,52 +1771,52 @@ public final class ProbeActivity extends Activity {
                 "Просит сделать этот пакет приложением SMS по умолчанию. Роль переключается сразу, обработчик сообщений меняется. Своей программы для приёма SMS у пакета нет, после проверки роль удобно вернуть своему приложению. В цепочку «Запросить все» эта кнопка не входит.",
                 this::askSmsRole);
         catalog(root, compact, "Отпечаток",
-                "Системное окно биометрии. Палец сверяется с тем, что уже лежит в системе. Результат приходит тостом. В пакет отпечаток не копируется.",
+                "Системное окно биометрии. Палец сверяется с тем, что уже лежит в системе, в пакет отпечаток не копируется. Результат приходит тостом. Если отпечаток не настроен, система скажет об этом сама. USE_BIOMETRIC и USE_FINGERPRINT в манифесте уже есть. Это не администратор и не доступ к чужим данным.",
                 this::askBiometric);
         catalog(root, compact, "Здоровье и спорт",
-                "Сначала диалог ACTIVITY_RECOGNITION, потом окно Health Connect на три права: READ_STEPS, READ_HEART_RATE и READ_EXERCISE. Их пишет Health Connect, обычный диалог разрешений эти три строки не заполняет. Пока окно не подтверждено, в детальной проверке они стоят как «нет».",
+                "Сначала обычный диалог ACTIVITY_RECOGNITION: это распознавание активности, его пишет сама система. Дальше три права Health Connect — READ_STEPS, READ_HEART_RATE и READ_EXERCISE. Их нельзя честно получить окном «Здоровье и спорт»: контроллер сейчас в бете и на стороннем пакете показывает «Требуется обновление», хотя обновлять тут нечего, пакет он просто не принимает. Поэтому кнопка не открывает этот экран второй раз. Шаги, пульс и тренировки пишутся через root командой pm grant, теми же битами, которые записал бы контроллер. Если root не ответил или прошивка не сохранила право, в детальной проверке строка останется красной, и это честный отказ, а не забытый диалог.",
                 this::askHealth);
         catalog(root, compact, "Управление медиа",
-                "Страница управления чужими медиа. После галочки пакет может править медиатеку без выбора каждого файла. Если экрана на сборке нет, тост скажет об этом, строка права в манифесте останется.",
+                "MANAGE_MEDIA. Страница управления чужими медиа без выбора каждого файла. Это не «все файлы» и не частичный доступ к фото Android 14: режим READ_MEDIA_VISUAL_USER_SELECTED проверяется в «Фоновой активности», там же виден счётчик строк MediaStore. Если экрана на сборке нет, тост скажет об этом, строка права в манифесте останется.",
                 () -> openSpecial("android.settings.REQUEST_MANAGE_MEDIA", true));
         catalog(root, compact, "Включение экрана",
-                "Страница права включать экран из фона. На сборках, где пункт есть, галочка пишется там.",
+                "TURN_SCREEN_ON. Страница права включать экран из фона, без полноэкранного уведомления входящего. На сборках, где пункт есть, галочка пишется там. Если экрана нет, тост скажет об этом. Живой полный экран с паузой 5 секунд — другая проверка, она в «Фоновой активности».",
                 () -> openSpecial("android.settings.TURN_SCREEN_ON_SETTINGS", true));
         catalog(root, compact, "Termux: RUN_COMMAND",
-                "Право Termux RUN_COMMAND. Диалог рисует система, когда Termux установлен и владеет этим правом. Строка уже лежит в манифесте.",
+                "Право com.termux.permission.RUN_COMMAND. Диалог рисует система, только когда Termux установлен и владеет этим правом. Строка уже лежит в манифесте этого пакета. Без Termux окна не будет, и это не отказ Android, а отсутствие владельца права. Модуль выдачи сам Termux не ставит.",
                 () -> askOwned("com.termux.permission.RUN_COMMAND", "Termux"));
         catalog(root, compact, "Terminal Emulator: RUN_SCRIPT",
-                "Право запускать скрипт в Terminal Emulator. Без установленного владельца диалог не появится.",
+                "Право запускать скрипт в Terminal Emulator, jackpal.androidterm.permission.RUN_SCRIPT. Диалог открывает установленный владелец. Без него кнопка ничего не покажет. Это не root и не команда su.",
                 () -> askOwned("jackpal.androidterm.permission.RUN_SCRIPT", "Terminal Emulator"));
         catalog(root, compact, "Terminal Emulator: APPEND_TO_PATH",
-                "Право дописать каталог в конец PATH терминала. Владелец — Terminal Emulator.",
+                "Право дописать каталог в конец PATH терминала. Владелец — Terminal Emulator. От RUN_SCRIPT это отдельная строка: можно разрешить путь и не разрешать запуск, и наоборот.",
                 () -> askOwned("jackpal.androidterm.permission.APPEND_TO_PATH", "Terminal Emulator"));
         catalog(root, compact, "Terminal Emulator: PREPEND_TO_PATH",
-                "Право дописать каталог в начало PATH терминала. Владелец — Terminal Emulator.",
+                "Право дописать каталог в начало PATH терминала, раньше системных каталогов. Владелец — Terminal Emulator. Без установленного приложения диалога нет.",
                 () -> askOwned("jackpal.androidterm.permission.PREPEND_TO_PATH", "Terminal Emulator"));
         catalog(root, compact, "TermOne Plus: RUN_SCRIPT",
-                "То же, что RUN_SCRIPT, но владелец TermOne Plus. Пакет другой, право другое.",
+                "То же назначение, что RUN_SCRIPT у Terminal Emulator, но владелец другой: TermOne Plus, право com.termoneplus.permission.RUN_SCRIPT. Галочка одного терминала второму не передаётся.",
                 () -> askOwned("com.termoneplus.permission.RUN_SCRIPT", "TermOne Plus"));
         catalog(root, compact, "NetHunter: RUN_SCRIPT",
-                "Скрипт в терминале NetHunter без отдельного su. Диалог только если NetHunter установлен.",
+                "Скрипт в терминале NetHunter без отдельного su. Диалог только если NetHunter установлен и владеет правом com.offsec.nhterm.permission.RUN_SCRIPT. Root эта строка сама не выдаёт.",
                 () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT", "NetHunter"));
         catalog(root, compact, "NetHunter: RUN_SCRIPT_SU",
-                "Скрипт NetHunter от имени оболочки. Диалог открывает установленный NetHunter. Root эта строка сама не выдаёт: su даёт менеджер root.",
+                "Скрипт NetHunter от имени оболочки. Диалог открывает установленный NetHunter. Это не выдача root менеджером Magisk или KernelSU: su по-прежнему спрашивает свой менеджер. Без NetHunter окна нет.",
                 () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT_SU", "NetHunter"));
         catalog(root, compact, "NetHunter: RUN_SCRIPT_NH",
-                "Скрипт в окружении NetHunter. Отдельное право от обычного RUN_SCRIPT.",
+                "Скрипт в окружении NetHunter, отдельно от обычного RUN_SCRIPT. Нужен установленный NetHunter. Чужие терминалы это право не показывают.",
                 () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT_NH", "NetHunter"));
         catalog(root, compact, "NetHunter: RUN_SCRIPT_NH_LOGIN",
-                "Скрипт NetHunter с входом в оболочку. Тоже только при установленном владельце.",
+                "Скрипт NetHunter с входом в оболочку. Тоже только при установленном владельце. От RUN_SCRIPT_NH отличается тем, что просит сессию входа, а не разовый запуск.",
                 () -> askOwned("com.offsec.nhterm.permission.RUN_SCRIPT_NH_LOGIN", "NetHunter"));
         catalog(root, compact, "Shizuku: API_V23",
-                "Право звать API Shizuku. Диалог показывает установленный менеджер Shizuku. Root при этом остаётся отдельным допуском.",
+                "Право звать API Shizuku, moe.shizuku.manager.permission.API_V23. Диалог показывает установленный менеджер Shizuku. Это не root: Shizuku ходит через adb или свой сервис, а допуск su остаётся у менеджера root. Без Shizuku диалога нет.",
                 () -> askOwned("moe.shizuku.manager.permission.API_V23", "Shizuku"));
         catalog(root, compact, "Tasker: RUN_TASKS",
-                "Право запускать задачи Tasker. Без установленного Tasker система диалог не рисует.",
+                "Право запускать задачи Tasker, net.dinglisch.android.tasker.PERMISSION_RUN_TASKS. Без установленного Tasker система диалог не рисует. Само по себе это право задачи не создаёт, только разрешает их вызов из этого пакета.",
                 () -> askOwned("net.dinglisch.android.tasker.PERMISSION_RUN_TASKS", "Tasker"));
         catalog(root, compact, "Голосовая почта",
-                "ADD_VOICEMAIL — право оператора. Обычный пакет его не получает, в детальной проверке строка синяя, не красная. Кнопка всё равно пробует диалог, если владелец голосовой почты установлен.",
+                "ADD_VOICEMAIL — право оператора, com.android.voicemail.permission.ADD_VOICEMAIL. Обычный пакет его не получает, в детальной проверке строка синяя, не красная: это не отказ диалога, а чужая подпись. Кнопка всё равно пробует диалог, если на телефоне стоит приложение голосовой почты, которое владеет правом.",
                 () -> askOwned("com.android.voicemail.permission.ADD_VOICEMAIL", "приложение голосовой почты"));
         if (compact != null) {
             stackPairs(root, compact);
@@ -2284,11 +2304,70 @@ public final class ProbeActivity extends Activity {
     private final ArrayList<String> lspLines = new ArrayList<String>();
 
     @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        rememberFraction();
+        if (keptFrac >= 0f) {
+            out.putFloat("ui_frac", keptFrac);
+        }
+    }
+
+    /** Доля прокрутки. Сырые пиксели на складном после поворота уезжают. */
+    private static float keptFrac = -1f;
+    private ScrollView pageScroll;
+
+    private void bindScroll(View content) {
+        pageScroll = findScroll(content);
+        if (pageScroll == null) {
+            return;
+        }
+        final float frac = keptFrac;
+        if (frac < 0f) {
+            return;
+        }
+        pageScroll.post(() -> pageScroll.post(() -> {
+            View child = pageScroll.getChildAt(0);
+            int range = child == null ? 0 : child.getHeight() - pageScroll.getHeight();
+            if (range > 0) {
+                pageScroll.scrollTo(0, Math.round(frac * range));
+            }
+        }));
+    }
+
+    private void rememberFraction() {
+        if (pageScroll == null) {
+            return;
+        }
+        View child = pageScroll.getChildAt(0);
+        int range = child == null ? 0 : child.getHeight() - pageScroll.getHeight();
+        if (range > 8) {
+            keptFrac = pageScroll.getScrollY() / (float) range;
+        }
+    }
+
+    private ScrollView findScroll(View view) {
+        if (view instanceof ScrollView) {
+            return (ScrollView) view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                ScrollView found = findScroll(group.getChildAt(i));
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    @Override
     protected void onDestroy() {
         stopLspWait();
         handler.removeCallbacks(castTick);
         inFront = false;
         ScreenCastService.setListener(null);
+        LiveLab.detach();
         super.onDestroy();
     }
 
@@ -3532,7 +3611,7 @@ public final class ProbeActivity extends Activity {
     private void addDetail(LinearLayout page, boolean detailed) {
         LinearLayout root = openSegment("Детальная проверка");
         if (detailed) {
-            TextView guide = line("Как читать список. Зелёное — система приняла и экран это увидел. Красное — отказ в том, что пакет просит. Серое «подпись» — право в манифесте есть, прошивка тип не сохраняет. Жёлтое — режим объявлен, экран его не читает. Серое и жёлтое в отказы не входят. Кнопка «Проверить через root» читает белый список батареи, корзину простоя, appops и XML Oxygen. Ниже сначала эти строки, потом то, что экран читает сам, затем группы прав из манифеста. Шаги, пульс и тренировки становятся зелёными после окна Health Connect.", 14, false, 0xFFB5B5B5);
+            TextView guide = line("Как читать список. Зелёное — система приняла и экран это увидел. Красное — отказ в том, что пакет просит. Серое «подпись» — право в манифесте есть, прошивка тип не сохраняет. Жёлтое — режим объявлен, экран его не читает. Серое и жёлтое в отказы не входят. Кнопка «Проверить через root» читает белый список батареи, корзину простоя, appops и XML Oxygen. Ниже сначала эти строки, потом то, что экран читает сам, затем группы прав из манифеста. Шаги, пульс и тренировки становятся зелёными после pm grant через root, не после окна «Здоровье и спорт».", 14, false, 0xFFB5B5B5);
             guide.setPadding(0, dp(4), 0, dp(4));
             root.addView(guide);
         } else {

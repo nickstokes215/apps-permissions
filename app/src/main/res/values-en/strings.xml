@@ -51,7 +51,7 @@
     <string name="hint_access">Enables the accessibility service this package declared. Other services are not switched.</string>
     <string name="hint_vpn">Sets ACTIVATE_VPN so the system treats VPN consent as already given. It does not start a tunnel and does not drop a VPN that is already up.</string>
     <string name="hint_admin">Activates the device admin this package declared. It does not activate anyone else’s admin.</string>
-    <string name="hint_logfile">Appends the terminal to /sdcard/Backup/AppsPermissions.log, and clearing the window leaves that file so the last pass can be compared with the next.</string>
+    <string name="hint_logfile">Appends every terminal action to /sdcard/Backup/AppsPermissions.log with a date and time. The file only grows. Clearing the window does not delete it. The switch is on by default.</string>
     <string name="opt_runtime">Runtime permissions</string>
     <string name="opt_special">Special access</string>
     <string name="opt_battery">Disable battery optimization</string>

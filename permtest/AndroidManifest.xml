@@ -261,6 +261,32 @@
         android:supportsRtl="true">
 
         <service
+            android:name=".LiveFgService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse|dataSync|connectedDevice">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Проверка старта службы на стенде" />
+        </service>
+
+        <activity
+            android:name=".LiveFsiActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <receiver
+            android:name=".LiveAlarm"
+            android:exported="false" />
+
+        <receiver
+            android:name=".LiveNoteTap"
+            android:exported="false" />
+
+        <service
             android:name=".ScreenCastService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />

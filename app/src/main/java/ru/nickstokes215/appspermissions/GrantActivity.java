@@ -161,6 +161,8 @@ public final class GrantActivity extends Activity {
     private TextView pickedView;
     /** Дописывать терминал в файл. Очистка окна этот буфер не трогает. */
     private final StringBuilder fileBuf = new StringBuilder();
+    private boolean fileFreshLine = true;
+    private String lastDrift = "";
     private final Object fileLock = new Object();
     private volatile boolean mirrorFile;
     private boolean fileErrorTold;
@@ -170,6 +172,9 @@ public final class GrantActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null && savedInstanceState.containsKey("ui_frac")) {
+            keptFrac = savedInstanceState.getFloat("ui_frac", keptFrac);
+        }
         Look.apply(this);
         if (!"1".equals(TargetStore.get(this, "grant_cleared_373", ""))) {
             TargetStore.put(this, KEY, "");
@@ -532,7 +537,6 @@ public final class GrantActivity extends Activity {
         TextView diag = text(getString(R.string.diag_hint), 12, false, Look.muted);
         diag.setPadding(0, dp(8), 0, dp(4));
         box.addView(diag);
-        box.addView(opt(getString(R.string.opt_logfile), getString(R.string.hint_logfile), "opt_logfile"));
         TextView termTitle = text(getString(R.string.terminal_title), 16, true, Look.text);
         termTitle.setGravity(android.view.Gravity.CENTER);
         termTitle.setTextColor(Color.parseColor("#E7F2FF"));
@@ -552,6 +556,7 @@ public final class GrantActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(300));
         box.addView(termScroll, termLp);
         rollOwn(termScroll);
+        box.addView(opt(getString(R.string.opt_logfile), getString(R.string.hint_logfile), "opt_logfile"));
         actionCard(box, getString(R.string.copy_log), getString(R.string.cap_copy), () -> {
             String body = termLog.length() == 0 ? term.getText().toString() : termLog.toString();
             ClipboardManager clips = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -573,6 +578,13 @@ public final class GrantActivity extends Activity {
                     })
                     .show();
         });
+        actionCard(box, "Проверить расхождения", "Сравнивает спецдоступ выбранных пакетов с последним эталоном. Первый раз эталон только сохраняется.", () -> runDrift(false));
+        actionCard(box, "Починить слетевшее", "Возвращает только те флаги, которые расхождение показало как слетевшие. Эталон не перезаписывает.", () -> repairDrift());
+        actionCard(box, "Считать текущее эталоном", "Перезаписывает эталон тем, что на телефоне сейчас.", () -> runDrift(true));
+        actionCard(box, "Анти-гибернация", "Для выбранных: автоотзыв ignore, гибернация выкл, standby active. Если команда оболочки не существует, это будет в логе, выдача не останавливается.", () -> runOem(OemExtra.hibernateScript(picked), "Анти-гибернация"));
+        actionCard(box, "Restricted settings", "Ставит ACCESS_RESTRICTED_SETTINGS allow. Без этого Android 13–15 режет специальные возможности и слушатель у sideload.", () -> runOem(OemExtra.restrictedScript(picked), "Restricted settings"));
+        actionCard(box, "Роль звонков или SMS", "По умолчанию ничего не меняет, пока не выберешь роль. Команда cmd role add-role-holder.", () -> pickRole());
+        actionCard(box, "Boot-скрипт OxygenOS", "Пишет /data/adb/service.d/apps_permissions.sh. После перезагрузки допишет белый список простоя и службы специальных возможностей выбранных пакетов, чужие не сотрёт.", () -> runOem(OemExtra.bootScript(picked), "Boot-скрипт"));
         actionCard(box, getString(R.string.battery_snapshot), getString(R.string.cap_battery_snapshot), () -> probe(0));
         actionCard(box, getString(R.string.what_changed), getString(R.string.cap_battery_diff), () -> probe(1));
         actionCard(box, getString(R.string.files_text), getString(R.string.cap_files), () -> probe(2));
@@ -627,7 +639,7 @@ public final class GrantActivity extends Activity {
         title.setGravity(android.view.Gravity.CENTER);
         title.setPadding(0, dp(8), 0, 0);
         box.addView(title);
-        box.addView(text("Система умеет сама выключать службу. Сюда пишется компонент вида пакет/служба.кнопка. «Держать» через root дописывает его в список, чужие строки не стирает, и будит проверку после загрузки и каждые две минуты. Администратор устройства для этого не нужен. «Не экономить батарею» кладёт пакет в белый список простоя.", 12, false, Look.muted));
+        box.addView(text("Система после обновления пакета сама гасит службу специальных возможностей. В поле пишется компонент вида пакет/служба. «Держать» через root дописывает его в enabled_accessibility_services и не стирает чужие строки. Проверка повторяется после загрузки и примерно каждые две минуты. Администратор устройства для этого не нужен. «Не экономить батарею» кладёт пакет в белый список простоя. Это не анти-гибернация и не Restricted settings: те кнопки стоят ниже, под терминалом, и сами по себе ничего не включают.", 12, false, Look.muted));
         final android.content.SharedPreferences prefs = getSharedPreferences("grant", MODE_PRIVATE);
         final android.widget.EditText field = new android.widget.EditText(this);
         field.setText(prefs.getString("a11y_comps", ""));
@@ -1857,9 +1869,10 @@ public final class GrantActivity extends Activity {
                         while ((n = in.read(buf)) >= 0) {
                             String chunk = new String(buf, 0, n, StandardCharsets.UTF_8);
                             if (mirrorFile && chunk.length() > 0) {
+                                String stamped = stampChunk(chunk);
                                 boolean flush = false;
                                 synchronized (fileBuf) {
-                                    fileBuf.append(chunk);
+                                    fileBuf.append(stamped);
                                     flush = fileBuf.length() > 48000;
                                 }
                                 if (flush) {
@@ -2004,22 +2017,22 @@ public final class GrantActivity extends Activity {
         }, mode, "theme_mode"));
     }
 
-    private static int keptScroll;
-
-    /** Смена темы и режима пересоздаёт экран. Позиция прокрутки остаётся. */
     private void reopen() {
-        if (page != null) {
-            keptScroll = page.getScrollY();
-        }
+        rememberFraction();
         recreate();
     }
 
     private void restoreScroll(ScrollView scroller) {
-        int y = keptScroll;
-        if (y <= 0 || scroller == null) {
+        if (keptFrac < 0f || scroller == null) {
             return;
         }
-        scroller.post(() -> scroller.scrollTo(0, y));
+        scroller.post(() -> scroller.post(() -> {
+            View child = scroller.getChildAt(0);
+            int range = child == null ? 0 : child.getHeight() - scroller.getHeight();
+            if (range > 0) {
+                scroller.scrollTo(0, Math.round(keptFrac * range));
+            }
+        }));
     }
 
     private LinearLayout choiceRow(String[] values, int[] labels, String current, String key) {
@@ -2271,8 +2284,133 @@ public final class GrantActivity extends Activity {
         return view;
     }
 
+    /** Доля прокрутки, не пиксели: на складном и при повороте высота страницы другая. */
+    private static float keptFrac = -1f;
+
+    private void rememberFraction() {
+        if (page == null) {
+            return;
+        }
+        View child = page.getChildAt(0);
+        int range = child == null ? 0 : child.getHeight() - page.getHeight();
+        if (range > 8) {
+            keptFrac = page.getScrollY() / (float) range;
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        rememberFraction();
+        super.onPause();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        rememberFraction();
+        if (keptFrac >= 0f) {
+            out.putFloat("ui_frac", keptFrac);
+        }
+    }
+
     private String stamp() {
         return new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date());
+    }
+
+    /** Каждая новая строка файла начинается с даты. Кусок из root может быть обрезан посередине строки. */
+    private String stampChunk(String chunk) {
+        String mark = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < chunk.length(); i++) {
+            if (fileFreshLine) {
+                sb.append(mark).append(' ');
+                fileFreshLine = false;
+            }
+            char c = chunk.charAt(i);
+            sb.append(c);
+            if (c == '\n') {
+                fileFreshLine = true;
+            }
+        }
+        return sb.toString();
+    }
+
+    private void runOem(String script, String title) {
+        if (picked.isEmpty()) {
+            appendTerm("Сначала отметь пакеты.\n");
+            return;
+        }
+        markLog(title);
+        mirrorFile = on("opt_logfile");
+        new Thread(() -> {
+            String out = captureSu(script, 40);
+            runOnUiThread(() -> appendTerm(out == null ? "Root не ответил.\n" : out + "\n"));
+        }, "oem").start();
+    }
+
+    private void runDrift(boolean forceSave) {
+        if (picked.isEmpty()) {
+            appendTerm("Сначала отметь пакеты.\n");
+            return;
+        }
+        markLog(forceSave ? "Новый эталон" : "Расхождения");
+        mirrorFile = on("opt_logfile");
+        final ArrayList<String> pkgs = new ArrayList<String>(picked);
+        new Thread(() -> {
+            String raw = captureSu(OemExtra.snapshotScript(pkgs), 50);
+            if (raw == null) {
+                runOnUiThread(() -> appendTerm("Root не ответил.\n"));
+                return;
+            }
+            boolean hadBase = raw.contains("\nBASE ") || raw.startsWith("BASE ");
+            if (forceSave || !hadBase) {
+                String saved = captureSu(OemExtra.saveBaselineScript(raw), 20);
+                int n = OemExtra.countSnap(raw);
+                runOnUiThread(() -> appendTerm("Эталон сохранён, пакетов " + n + ".\n" + (saved == null ? "" : saved + "\n")));
+                return;
+            }
+            String drift = OemExtra.diff(raw);
+            lastDrift = drift;
+            runOnUiThread(() -> {
+                if (drift.length() == 0) {
+                    appendTerm("Слетевшего нет. Эталон и текущее совпали по тем флагам, которые модуль считает включёнными.\n");
+                } else {
+                    appendTerm("Слетело:\n" + drift);
+                }
+            });
+        }, "drift").start();
+    }
+
+    private void repairDrift() {
+        if (lastDrift == null || lastDrift.trim().length() == 0) {
+            appendTerm("Чинить нечего. Сначала «Проверить расхождения».\n");
+            return;
+        }
+        markLog("Починка");
+        mirrorFile = on("opt_logfile");
+        final String drift = lastDrift;
+        new Thread(() -> {
+            String out = captureSu(OemExtra.repairScript(drift), 50);
+            runOnUiThread(() -> appendTerm(out == null ? "Root не ответил.\n" : out + "\n"));
+        }, "repair").start();
+    }
+
+    private void pickRole() {
+        if (picked.isEmpty()) {
+            appendTerm("Сначала отметь пакеты.\n");
+            return;
+        }
+        String[] labels = new String[] {"Ничего не менять", "Звонки", "SMS"};
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Роль")
+                .setItems(labels, (dialog, which) -> {
+                    if (which == 0) {
+                        appendTerm("Роль не менялась.\n");
+                        return;
+                    }
+                    runOem(OemExtra.roleScript(picked, which == 2 ? "sms" : "dialer"), which == 2 ? "Роль SMS" : "Роль звонков");
+                })
+                .show();
     }
 
     private void markLog(String title) {
