@@ -532,4 +532,5 @@
     <string name="u_fe1dfa68">Auto-revoke was not read: </string>
     <string name="u_ff38b110">\nCopied.</string>
     <string name="u_ff818380">The service lives as a line in enabled_accessibility_services. A package update removes that line, and OxygenOS sometimes removes it after a reboot as well. “Enable and hold” through root adds only this service, leaves other lines, sets accessibility_enabled to 1, grants WRITE_SECURE_SETTINGS and, if the key exists, sets appops ACCESS_RESTRICTED_SETTINGS allow. “Hold” writes it again on boot and on the next open if the service is off again. “Stop holding” clears only the repeat flag.</string>
+    <string name="u_6f2e91b1">Package ru.nickstokes215.testpermissions, version 1.27. Green is granted. Red is denied. Grey is a caption. “Request all” goes through the dialogs, then steps, heart rate and exercise through root.</string>
 </resources>
