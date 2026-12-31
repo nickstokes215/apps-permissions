@@ -53,9 +53,10 @@ public final class GrantActivity extends Activity {
     @Override
     protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(wrapLang(base));
+        Tr.attach(this);
     }
 
-    /** Язык подписей. Лог и итог остаются на русском: их текст собран в коде, не в ресурсах. */
+    /** Язык подписей. Терминал остаётся на русском: это журнал команд, не ресурс. Итог и диалоги идут через ресурсы. */
     private static android.content.Context wrapLang(android.content.Context base) {
         String lang = TargetStore.get(base, "lang_mode", "system");
         if (lang == null || lang.length() == 0 || "system".equals(lang)) {
@@ -180,6 +181,7 @@ public final class GrantActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         if (savedInstanceState != null && savedInstanceState.containsKey("ui_frac")) {
             keptFrac = savedInstanceState.getFloat("ui_frac", keptFrac);
         }
@@ -446,10 +448,10 @@ public final class GrantActivity extends Activity {
                 name.setEllipsize(TextUtils.TruncateAt.END);
                 String pkgLine = row.pkg;
                 if (row.system) {
-                    pkgLine = pkgLine + "  • система";
+                    pkgLine = pkgLine + Tr.t("  • система");
                 }
                 if (previously.contains(row.pkg) && on("grant_keep_prev")) {
-                    pkgLine = pkgLine + "  • ранее";
+                    pkgLine = pkgLine + Tr.t("  • ранее");
                 }
                 TextView pkg = text(pkgLine, 12, false, row.system ? Color.parseColor("#8EA0C0") : Look.muted);
                 pkg.setSingleLine(true);
@@ -482,7 +484,7 @@ public final class GrantActivity extends Activity {
             previously.clear();
             TargetStore.put(this, "grant_previously", "");
             show();
-            Toast.makeText(this, "Отметка «ранее» снята", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Tr.t("Отметка «ранее» снята"), Toast.LENGTH_SHORT).show();
         });
         controls.addView(resetPrev);
         int listH = wide
@@ -578,10 +580,10 @@ public final class GrantActivity extends Activity {
     private void confirmWatch(String pkg, int user) {
         try {
             new AlertDialog.Builder(this)
-                    .setTitle("Новая установка")
-                    .setMessage("Выдать всё пакету " + pkg + " (user " + user + ")?")
-                    .setPositiveButton("Выдать всё", (d, w) -> GrantEngine.grantAsync(this, pkg, user, line -> appendTerm(line)))
-                    .setNegativeButton("Не надо", null)
+                    .setTitle(Tr.t("Новая установка"))
+                    .setMessage(Tr.t("Выдать всё пакету ") + pkg + " (user " + user + ")?")
+                    .setPositiveButton(Tr.t("Выдать всё"), (d, w) -> GrantEngine.grantAsync(this, pkg, user, line -> appendTerm(line)))
+                    .setNegativeButton(Tr.t("Не надо"), null)
                     .show();
         } catch (Throwable ignored) {
         }
@@ -624,7 +626,7 @@ public final class GrantActivity extends Activity {
         term.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         term.setTypeface(Typeface.MONOSPACE);
         term.setTextColor(Color.parseColor("#D7E6D4"));
-        term.setText(termLog.length() > 0 ? termLog.toString() : "Ждёт команду.\n");
+        term.setText(termLog.length() > 0 ? termLog.toString() : Tr.t("Ждёт команду.\n"));
         termScroll = new ScrollView(this);
         termScroll.setBackgroundColor(Color.parseColor("#121410"));
         termScroll.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -640,29 +642,29 @@ public final class GrantActivity extends Activity {
             ClipboardManager clips = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (clips != null) {
                 clips.setPrimaryClip(ClipData.newPlainText("appspermissions", body));
-                Toast.makeText(this, "Лог скопирован", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, Tr.t("Лог скопирован"), Toast.LENGTH_SHORT).show();
             }
         });
         actionCard(box, getString(R.string.clear_log), getString(R.string.cap_clear), () -> {
             new android.app.AlertDialog.Builder(this)
-                    .setTitle("Очистить лог?")
-                    .setMessage("Чёрное окно сотрётся. Файл на диске, если запись в файл включена, останется.")
-                    .setNegativeButton("Отмена", null)
-                    .setPositiveButton("Очистить", (dialog, which) -> {
+                    .setTitle(Tr.t("Очистить лог?"))
+                    .setMessage(Tr.t("Чёрное окно сотрётся. Файл на диске, если запись в файл включена, останется."))
+                    .setNegativeButton(Tr.t("Отмена"), null)
+                    .setPositiveButton(Tr.t("Очистить"), (dialog, which) -> {
                         termLog.setLength(0);
                         if (term != null) {
-                            term.setText("Ждёт команду.\n");
+                            term.setText(Tr.t("Ждёт команду.\n"));
                         }
                     })
                     .show();
         });
-        actionCard(box, "Проверить расхождения", "Сравнивает спецдоступ выбранных пакетов с последним эталоном. Первый раз эталон только сохраняется.", () -> runDrift(false));
-        actionCard(box, "Починить слетевшее", "Возвращает только те флаги, которые расхождение показало как слетевшие. Эталон не перезаписывает.", () -> repairDrift());
-        actionCard(box, "Считать текущее эталоном", "Перезаписывает эталон тем, что на телефоне сейчас.", () -> runDrift(true));
-        actionCard(box, "Анти-гибернация", "Для выбранных: автоотзыв ignore, гибернация выкл, standby active. Если команда оболочки не существует, это будет в логе, выдача не останавливается.", () -> runOem(OemExtra.hibernateScript(picked), "Анти-гибернация"));
-        actionCard(box, "Restricted settings", "Ставит ACCESS_RESTRICTED_SETTINGS allow. Без этого Android 13–15 режет специальные возможности и слушатель у sideload.", () -> runOem(OemExtra.restrictedScript(picked), "Restricted settings"));
-        actionCard(box, "Роль звонков или SMS", "По умолчанию ничего не меняет, пока не выберешь роль. Команда cmd role add-role-holder.", () -> pickRole());
-        actionCard(box, "Boot-скрипт OxygenOS", "Пишет /data/adb/service.d/apps_permissions.sh. После перезагрузки допишет белый список простоя и службы специальных возможностей выбранных пакетов, чужие не сотрёт.", () -> runOem(OemExtra.bootScript(picked), "Boot-скрипт"));
+        actionCard(box, Tr.t("Проверить расхождения"), Tr.t("Сравнивает спецдоступ выбранных пакетов с последним эталоном. Первый раз эталон только сохраняется."), () -> runDrift(false));
+        actionCard(box, Tr.t("Починить слетевшее"), Tr.t("Возвращает только те флаги, которые расхождение показало как слетевшие. Эталон не перезаписывает."), () -> repairDrift());
+        actionCard(box, Tr.t("Считать текущее эталоном"), Tr.t("Перезаписывает эталон тем, что на телефоне сейчас."), () -> runDrift(true));
+        actionCard(box, Tr.t("Анти-гибернация"), Tr.t("Для выбранных: автоотзыв ignore, гибернация выкл, standby active. Если команда оболочки не существует, это будет в логе, выдача не останавливается."), () -> runOem(OemExtra.hibernateScript(picked), Tr.t("Анти-гибернация")));
+        actionCard(box, "Restricted settings", Tr.t("Ставит ACCESS_RESTRICTED_SETTINGS allow. Без этого Android 13–15 режет специальные возможности и слушатель у sideload."), () -> runOem(OemExtra.restrictedScript(picked), "Restricted settings"));
+        actionCard(box, Tr.t("Роль звонков или SMS"), "По умолчанию ничего не меняет, пока не выберешь роль. Команда cmd role add-role-holder.", () -> pickRole());
+        actionCard(box, Tr.t("Boot-скрипт OxygenOS"), "Пишет /data/adb/service.d/apps_permissions.sh. После перезагрузки допишет белый список простоя и службы специальных возможностей выбранных пакетов, чужие не сотрёт.", () -> runOem(OemExtra.bootScript(picked), "Boot-скрипт"));
         actionCard(box, getString(R.string.battery_snapshot), getString(R.string.cap_battery_snapshot), () -> probe(0));
         actionCard(box, getString(R.string.what_changed), getString(R.string.cap_battery_diff), () -> probe(1));
         actionCard(box, getString(R.string.files_text), getString(R.string.cap_files), () -> probe(2));
@@ -714,32 +716,32 @@ public final class GrantActivity extends Activity {
 
     /** Держит службы специальных возможностей выбранных приложений и снимает экономию батареи. */
     private void addA11yHold(LinearLayout box) {
-        TextView title = text("Специальные возможности", 16, true, Look.text);
+        TextView title = text(Tr.t("Специальные возможности"), 16, true, Look.text);
         title.setGravity(android.view.Gravity.CENTER);
         title.setPadding(0, dp(8), 0, 0);
         box.addView(title);
-        box.addView(text("Система после обновления пакета сама гасит службу специальных возможностей. В поле пишется компонент вида пакет/служба. «Держать» через root дописывает его в enabled_accessibility_services и не стирает чужие строки. Проверка повторяется после загрузки и примерно каждые две минуты. Администратор устройства для этого не нужен. «Не экономить батарею» кладёт пакет в белый список простоя. Это не анти-гибернация и не Restricted settings: те кнопки стоят ниже, под терминалом, и сами по себе ничего не включают.", 12, false, Look.muted));
+        box.addView(text(Tr.t("Система после обновления пакета сама гасит службу специальных возможностей. В поле пишется компонент вида пакет/служба. «Держать» через root дописывает его в enabled_accessibility_services и не стирает чужие строки. Проверка повторяется после загрузки и примерно каждые две минуты. Администратор устройства для этого не нужен. «Не экономить батарею» кладёт пакет в белый список простоя. Это не анти-гибернация и не Restricted settings: те кнопки стоят ниже, под терминалом, и сами по себе ничего не включают."), 12, false, Look.muted));
         final android.content.SharedPreferences prefs = getSharedPreferences("grant", MODE_PRIVATE);
         final android.widget.EditText field = new android.widget.EditText(this);
         field.setText(prefs.getString("a11y_comps", ""));
-        field.setHint("пакет/служба.Имя");
+        field.setHint(Tr.t("пакет/служба.Имя"));
         field.setTextColor(Look.text);
         field.setHintTextColor(Look.muted);
         box.addView(field);
-        actionCard(box, "Держать включёнными", "Записать список и проверять его дальше.", () -> {
+        actionCard(box, Tr.t("Держать включёнными"), Tr.t("Записать список и проверять его дальше."), () -> {
             prefs.edit().putString("a11y_comps", String.valueOf(field.getText())).putBoolean("a11y_hold", true).apply();
             new Thread(() -> HoldA11y.arm(GrantActivity.this), "hold-arm").start();
-            Toast.makeText(this, "Список записан. Root допишет службы.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Tr.t("Список записан. Root допишет службы."), Toast.LENGTH_LONG).show();
         });
-        actionCard(box, "Проверить статус", "Показать, какие службы сейчас в списке системы.", () -> new Thread(() -> {
+        actionCard(box, Tr.t("Проверить статус"), "Показать, какие службы сейчас в списке системы.", () -> new Thread(() -> {
             String out = HoldA11y.status(GrantActivity.this);
-            runOnUiThread(() -> Toast.makeText(this, out == null || out.length() == 0 ? "Root не ответил." : out, Toast.LENGTH_LONG).show());
+            runOnUiThread(() -> Toast.makeText(this, out == null || out.length() == 0 ? Tr.t("Root не ответил.") : out, Toast.LENGTH_LONG).show());
         }, "hold-status").start());
-        actionCard(box, "Не экономить батарею", "Белый список простоя для этого пакета и для пакетов из списка выше.", () -> {
+        actionCard(box, Tr.t("Не экономить батарею"), Tr.t("Белый список простоя для этого пакета и для пакетов из списка выше."), () -> {
             prefs.edit().putString("a11y_comps", String.valueOf(field.getText())).apply();
             new Thread(() -> {
                 String out = HoldA11y.battery(GrantActivity.this);
-                runOnUiThread(() -> Toast.makeText(this, out == null ? "Root не ответил." : "Экономия снята.", Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> Toast.makeText(this, out == null ? Tr.t("Root не ответил.") : Tr.t("Экономия снята."), Toast.LENGTH_LONG).show());
             }, "hold-battery").start();
         });
     }
@@ -877,27 +879,27 @@ public final class GrantActivity extends Activity {
         String title;
         if (mode == 5) {
             script = probeProps();
-            done = english() ? "Build snapshot ready" : "Свойства сборки готовы";
-            title = english() ? "build" : "свойства сборки";
+            done = Tr.t("Свойства сборки готовы");
+            title = "свойства сборки";
         } else if (mode == 4) {
             script = popupProbe(true);
-            done = "Дифф окон готов";
+            done = Tr.t("Дифф окон готов");
             title = "дифф окон";
         } else if (mode == 3) {
             script = popupProbe(false);
-            done = "Срез окон готов";
+            done = Tr.t("Срез окон готов");
             title = "срез окон";
         } else if (mode == 2) {
             script = probeText();
-            done = "Текст файлов готов";
+            done = Tr.t("Текст файлов готов");
             title = "текст файлов";
         } else if (mode == 1) {
             script = probeAfter();
-            done = "Сравнение готово";
+            done = Tr.t("Сравнение готово");
             title = "что изменилось";
         } else {
             script = probeBefore();
-            done = "Срез до готов";
+            done = Tr.t("Срез до готов");
             title = "срез батареи";
         }
         markLog(title);
@@ -909,7 +911,7 @@ public final class GrantActivity extends Activity {
                 granting = false;
                 if (error != null) {
                     appendTerm(error + "\n");
-                    Toast.makeText(this, "Срез не запустился", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, Tr.t("Срез не запустился"), Toast.LENGTH_LONG).show();
                 } else {
                     Toast.makeText(this, done, Toast.LENGTH_LONG).show();
                 }
@@ -1148,7 +1150,7 @@ public final class GrantActivity extends Activity {
                     .setTitle(getString(R.string.revoke_title))
                     .setMessage(message)
                     .setPositiveButton(getString(R.string.revoke_go), (d, w) -> revoke())
-                    .setNegativeButton("Отмена", null)
+                    .setNegativeButton(Tr.t("Отмена"), null)
                     .create();
             track(dialog, "revoke");
             dialog.show();
@@ -1180,7 +1182,7 @@ public final class GrantActivity extends Activity {
             try {
                 body = revokeScript(frozen);
             } catch (Throwable t) {
-                finishJob("Сборка отзыва упала: " + t.getClass().getSimpleName()
+                finishJob(Tr.t("Сборка отзыва упала: ") + t.getClass().getSimpleName()
                         + " " + t.getMessage() + "\n", frozen, new ArrayList<String>(pendingDrop), false, false);
                 return;
             }
@@ -1336,7 +1338,7 @@ public final class GrantActivity extends Activity {
 
     private void confirmGrant() {
         if (picked.size() == 0) {
-            Toast.makeText(this, "Сначала отметь приложения", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Tr.t("Сначала отметь приложения"), Toast.LENGTH_SHORT).show();
             return;
         }
         StringBuilder names = new StringBuilder();
@@ -1363,10 +1365,10 @@ public final class GrantActivity extends Activity {
         }
         try {
             AlertDialog dialog = new AlertDialog.Builder(this)
-                    .setTitle("Выдать права")
-                    .setMessage("Будут выданы права этим приложениям:\n\n" + names)
-                    .setPositiveButton("Выдать", (d, w) -> grant())
-                    .setNegativeButton("Отмена", null)
+                    .setTitle(Tr.t("Выдать права"))
+                    .setMessage(Tr.t("Будут выданы права этим приложениям:\n\n") + names)
+                    .setPositiveButton(Tr.t("Выдать"), (d, w) -> grant())
+                    .setNegativeButton(Tr.t("Отмена"), null)
                     .create();
             track(dialog, "grant");
             dialog.show();
@@ -1382,7 +1384,7 @@ public final class GrantActivity extends Activity {
             return;
         }
         if (picked.size() == 0) {
-            Toast.makeText(this, "Сначала отметь приложения", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Tr.t("Сначала отметь приложения"), Toast.LENGTH_SHORT).show();
             return;
         }
         granting = true;
@@ -1399,7 +1401,7 @@ public final class GrantActivity extends Activity {
             try {
                 script = script(battery, frozen);
             } catch (Throwable t) {
-                finishJob("Сборка команды упала: " + t.getClass().getSimpleName()
+                finishJob(Tr.t("Сборка команды упала: ") + t.getClass().getSimpleName()
                         + " " + t.getMessage() + "\n", frozen, new ArrayList<String>(pendingDrop), true, false);
                 return;
             }
@@ -1424,7 +1426,7 @@ public final class GrantActivity extends Activity {
                     }
                     now.drainFile();
                 }
-                Toast.makeText(now, grant ? "Выдача не запустилась" : "Отзыв не запустился", Toast.LENGTH_LONG).show();
+                Toast.makeText(now, grant ? Tr.t("Выдача не запустилась") : Tr.t("Отзыв не запустился"), Toast.LENGTH_LONG).show();
             } else {
                 if (drop != null && !drop.isEmpty()) {
                     now.picked.removeAll(drop);
@@ -1494,15 +1496,15 @@ public final class GrantActivity extends Activity {
         out.append("echo \"id $(id 2>/dev/null)\"\n");
         out.append("echo \"ctx $(id -Z 2>/dev/null || true)\"\n");
         out.append("echo \"OPTS обычные:").append(on("opt_runtime") ? "да" : "нет")
-                .append(" спец:").append(on("opt_special") ? "да" : "нет")
-                .append(" батарея:").append(battery ? "да" : "нет")
-                .append(" простой:").append(on("opt_idle") ? "да" : "нет")
-                .append(" окна:").append(on("opt_popup") ? "да" : "нет")
-                .append(" уведомления:").append(on("opt_listener") ? "да" : "нет")
-                .append(" доступность:").append(on("opt_access") ? "да" : "нет")
-                .append(" vpn:").append(on("opt_vpn") ? "да" : "нет")
-                .append(" админ:").append(on("opt_admin") ? "да" : "нет")
-                .append(" ссылки:").append(on("opt_links") ? "да" : "нет")
+                .append(" спец:").append(on("opt_special") ? Tr.t("да") : Tr.t("нет"))
+                .append(" батарея:").append(battery ? Tr.t("да") : Tr.t("нет"))
+                .append(" простой:").append(on("opt_idle") ? Tr.t("да") : Tr.t("нет"))
+                .append(" окна:").append(on("opt_popup") ? Tr.t("да") : Tr.t("нет"))
+                .append(" уведомления:").append(on("opt_listener") ? Tr.t("да") : Tr.t("нет"))
+                .append(" доступность:").append(on("opt_access") ? Tr.t("да") : Tr.t("нет"))
+                .append(" vpn:").append(on("opt_vpn") ? Tr.t("да") : Tr.t("нет"))
+                .append(" админ:").append(on("opt_admin") ? Tr.t("да") : Tr.t("нет"))
+                .append(" ссылки:").append(on("opt_links") ? Tr.t("да") : Tr.t("нет"))
                 .append("\"\n");
         out.append("hitone() {\n");
         out.append("  got=$(cmd appops get --user $U \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
@@ -1993,23 +1995,23 @@ public final class GrantActivity extends Activity {
                 reader.join(2000);
                 if (!finished) {
                     process.destroyForcibly();
-                    details.append(bins[i]).append(": таймаут\n");
+                    details.append(bins[i]).append(Tr.t(": таймаут\n"));
                     continue;
                 }
                 if (process.exitValue() == 0) {
                     return null;
                 }
-                details.append(bins[i]).append(" код ").append(process.exitValue()).append('\n');
+                details.append(bins[i]).append(Tr.t(" код ")).append(process.exitValue()).append('\n');
             } catch (Throwable t) {
-                details.append(bins[i]).append(": нет\n");
+                details.append(bins[i]).append(Tr.t(": нет\n"));
             }
         }
-        return "Root не дан. Разреши «Выдача привилегий» в KernelSU.\n" + details;
+        return Tr.t("Root не дан. Разреши «Выдача привилегий» в KernelSU.\n") + details;
     }
 
     private Switch toggle(String label, boolean on) {
         Switch view = new Switch(this);
-        view.setText(label);
+        view.setText(Tr.t(label));
         view.setChecked(on);
         view.setTextColor(Look.text);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
@@ -2021,7 +2023,7 @@ public final class GrantActivity extends Activity {
     private Button warn(String label) {
         Button view = new Button(this);
         view.setAllCaps(false);
-        view.setText(label);
+        view.setText(Tr.t(label));
         view.setTextColor(Look.accent);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         GradientDrawable bg = new GradientDrawable();
@@ -2035,7 +2037,7 @@ public final class GrantActivity extends Activity {
     private Button button(String label) {
         Button view = new Button(this);
         view.setAllCaps(false);
-        view.setText(label);
+        view.setText(Tr.t(label));
         view.setTextColor(Look.onAccent);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         GradientDrawable bg = new GradientDrawable();
@@ -2049,7 +2051,7 @@ public final class GrantActivity extends Activity {
     private Button quiet(String label) {
         Button view = new Button(this);
         view.setAllCaps(false);
-        view.setText(label);
+        view.setText(Tr.t(label));
         view.setTextColor(0xFFD6E4FF);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         view.setMinHeight(dp(40));
@@ -2063,7 +2065,7 @@ public final class GrantActivity extends Activity {
 
     private TextView text(String value, int sp, boolean bold, int color) {
         TextView view = new TextView(this);
-        view.setText(value);
+        view.setText(Tr.t(value));
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp >= 20 ? sp + 2 : 16);
         view.setTextColor(color);
         view.setTypeface(bold ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
@@ -2168,17 +2170,17 @@ public final class GrantActivity extends Activity {
         edgeLp.topMargin = dp(16);
         edgeLp.bottomMargin = dp(8);
         box.addView(edge, edgeLp);
-        TextView title = text("Автоматизация", 16, true, Look.text);
+        TextView title = text(Tr.t("Автоматизация"), 16, true, Look.text);
         title.setGravity(android.view.Gravity.CENTER);
         box.addView(title);
-        TextView hint = text("Плитка выдаёт пакет на переднем плане. После установки нового APK в шторке кнопка «Выдать всё», если модуль сидит в android и шторка разрешена. Строка ниже — для ADB, Termux, MacroDroid и Tasker.", 12, false, Look.muted);
+        TextView hint = text(Tr.t("Плитка выдаёт пакет на переднем плане. После установки нового APK в шторке кнопка «Выдать всё», если модуль сидит в android и шторка разрешена. Строка ниже — для ADB, Termux, MacroDroid и Tasker."), 12, false, Look.muted);
         hint.setPadding(0, dp(4), 0, dp(6));
         box.addView(hint);
         String user = TargetStore.get(this, "grant_user", "0");
         LinearLayout users = new LinearLayout(this);
         users.setOrientation(LinearLayout.HORIZONTAL);
         String[] ids = {"0", "999", "10"};
-        String[] labels = {"Основной 0", "Клон 999", "Рабочий 10"};
+        String[] labels = {Tr.t("Основной 0"), Tr.t("Клон 999"), Tr.t("Рабочий 10")};
         for (int i = 0; i < ids.length; i++) {
             final String id = ids[i];
             Button choice = id.equals(user) ? button(labels[i]) : quiet(labels[i]);
@@ -2192,14 +2194,14 @@ public final class GrantActivity extends Activity {
             users.addView(choice, lp);
         }
         box.addView(users);
-        Switch watch = toggle("Следить за новыми установками", !"0".equals(TargetStore.get(this, "grant_watch", "1")));
+        Switch watch = toggle(Tr.t("Следить за новыми установками"), !"0".equals(TargetStore.get(this, "grant_watch", "1")));
         watch.setOnCheckedChangeListener((button, checked) -> {
             TargetStore.put(this, "grant_watch", checked ? "1" : "0");
             RootShell.exec("settings put global s1p_watch " + (checked ? "1" : "0") + "\nexit 0\n", 8);
         });
         box.addView(watch);
         String key = GrantEngine.key(this);
-        TextView keyLine = text("Ключ макроса: " + key, 13, false, Look.text);
+        TextView keyLine = text(Tr.t("Ключ макроса: ") + key, 13, false, Look.text);
         keyLine.setTextIsSelectable(true);
         keyLine.setPadding(0, dp(4), 0, dp(4));
         box.addView(keyLine);
@@ -2207,33 +2209,33 @@ public final class GrantActivity extends Activity {
         cmd.setTypeface(android.graphics.Typeface.MONOSPACE);
         cmd.setTextIsSelectable(true);
         box.addView(cmd);
-        TextView cmds = text("cmd: grant, revoke, check, links. Из shell и root ключ не обязателен. user 0 — основной, 999 — клон OxygenOS, 10 — частый рабочий.", 12, false, Look.muted);
+        TextView cmds = text(Tr.t("cmd: grant, revoke, check, links. Из shell и root ключ не обязателен. user 0 — основной, 999 — клон OxygenOS, 10 — частый рабочий."), 12, false, Look.muted);
         cmds.setPadding(0, dp(4), 0, dp(6));
         box.addView(cmds);
-        Button tile = quiet("Добавить плитку «Выдать текущему»");
+        Button tile = quiet(Tr.t("Добавить плитку «Выдать текущему»"));
         tile.setOnClickListener(v -> askTile());
         box.addView(tile);
     }
 
     private void askTile() {
         if (android.os.Build.VERSION.SDK_INT < 33) {
-            Toast.makeText(this, "Плитку добавь вручную: шторка, карандаш, «Выдать текущему»", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Tr.t("Плитку добавь вручную: шторка, карандаш, «Выдать текущему»"), Toast.LENGTH_LONG).show();
             return;
         }
         try {
             android.app.StatusBarManager bars = getSystemService(android.app.StatusBarManager.class);
             if (bars == null) {
-                Toast.makeText(this, "Шторка недоступна", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, Tr.t("Шторка недоступна"), Toast.LENGTH_SHORT).show();
                 return;
             }
             bars.requestAddTileService(
                     new android.content.ComponentName(this, GrantTile.class),
-                    "Выдать текущему",
+                    Tr.t("Выдать текущему"),
                     android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_add),
                     getMainExecutor(),
-                    result -> Toast.makeText(this, result == 2 ? "Плитка уже есть" : "Запрос плитки отправлен", Toast.LENGTH_SHORT).show());
+                    result -> Toast.makeText(this, result == 2 ? Tr.t("Плитка уже есть") : Tr.t("Запрос плитки отправлен"), Toast.LENGTH_SHORT).show());
         } catch (Throwable t) {
-            Toast.makeText(this, "Плитка: " + t.getClass().getSimpleName(), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Tr.t("Плитка: ") + t.getClass().getSimpleName(), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -2391,22 +2393,22 @@ public final class GrantActivity extends Activity {
     private void pickDialog() {
         boolean en = english();
         String[][] groups = new String[][] {
-                {en ? "Biometrics" : "Биометрический датчик", "USE_BIOMETRIC,USE_FINGERPRINT"},
-                {en ? "Call logs" : "Журналы вызовов", "READ_CALL_LOG,WRITE_CALL_LOG,PROCESS_OUTGOING_CALLS"},
-                {en ? "Calendar" : "Календарь", "READ_CALENDAR,WRITE_CALENDAR"},
-                {en ? "Camera" : "Камера", "CAMERA"},
-                {en ? "Contacts" : "Контакты", "READ_CONTACTS,WRITE_CONTACTS,GET_ACCOUNTS"},
-                {en ? "Location" : "Местоположение", "ACCESS_FINE_LOCATION,ACCESS_COARSE_LOCATION,ACCESS_BACKGROUND_LOCATION"},
-                {en ? "Microphone" : "Микрофон", "RECORD_AUDIO"},
-                {en ? "Music and audio" : "Музыка и аудио", "READ_MEDIA_AUDIO"},
-                {en ? "Phone" : "Телефон", "READ_PHONE_STATE,READ_PHONE_NUMBERS,CALL_PHONE,ANSWER_PHONE_CALLS,ADD_VOICEMAIL,USE_SIP,ACCEPT_HANDOVER"},
-                {en ? "Notifications" : "Уведомления", "POST_NOTIFICATIONS"},
-                {en ? "Nearby devices" : "Устройства поблизости", "BLUETOOTH_ADVERTISE,BLUETOOTH_CONNECT,BLUETOOTH_SCAN,NEARBY_WIFI_DEVICES,UWB_RANGING"},
-                {en ? "Physical activity" : "Физическая активность", "ACTIVITY_RECOGNITION"},
-                {en ? "Photos and videos" : "Фото и видео", "READ_MEDIA_IMAGES,READ_MEDIA_VIDEO,READ_MEDIA_VISUAL_USER_SELECTED,ACCESS_MEDIA_LOCATION"},
+                {en ? "Biometrics" : Tr.t("Биометрический датчик"), "USE_BIOMETRIC,USE_FINGERPRINT"},
+                {en ? "Call logs" : Tr.t("Журналы вызовов"), "READ_CALL_LOG,WRITE_CALL_LOG,PROCESS_OUTGOING_CALLS"},
+                {en ? "Calendar" : Tr.t("Календарь"), "READ_CALENDAR,WRITE_CALENDAR"},
+                {en ? "Camera" : Tr.t("Камера"), "CAMERA"},
+                {en ? "Contacts" : Tr.t("Контакты"), "READ_CONTACTS,WRITE_CONTACTS,GET_ACCOUNTS"},
+                {en ? "Location" : Tr.t("Местоположение"), "ACCESS_FINE_LOCATION,ACCESS_COARSE_LOCATION,ACCESS_BACKGROUND_LOCATION"},
+                {en ? "Microphone" : Tr.t("Микрофон"), "RECORD_AUDIO"},
+                {en ? "Music and audio" : Tr.t("Музыка и аудио"), "READ_MEDIA_AUDIO"},
+                {en ? "Phone" : Tr.t("Телефон"), "READ_PHONE_STATE,READ_PHONE_NUMBERS,CALL_PHONE,ANSWER_PHONE_CALLS,ADD_VOICEMAIL,USE_SIP,ACCEPT_HANDOVER"},
+                {en ? "Notifications" : Tr.t("Уведомления"), "POST_NOTIFICATIONS"},
+                {en ? "Nearby devices" : Tr.t("Устройства поблизости"), "BLUETOOTH_ADVERTISE,BLUETOOTH_CONNECT,BLUETOOTH_SCAN,NEARBY_WIFI_DEVICES,UWB_RANGING"},
+                {en ? "Physical activity" : Tr.t("Физическая активность"), "ACTIVITY_RECOGNITION"},
+                {en ? "Photos and videos" : Tr.t("Фото и видео"), "READ_MEDIA_IMAGES,READ_MEDIA_VIDEO,READ_MEDIA_VISUAL_USER_SELECTED,ACCESS_MEDIA_LOCATION"},
                 {"SMS", "READ_SMS,SEND_SMS,RECEIVE_SMS,RECEIVE_MMS,RECEIVE_WAP_PUSH,SMS_FINANCIAL_TRANSACTIONS"},
-                {en ? "Body sensors" : "Датчики тела", "BODY_SENSORS,BODY_SENSORS_BACKGROUND"},
-                {en ? "Files" : "Файлы", "READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE"}
+                {en ? "Body sensors" : Tr.t("Датчики тела"), "BODY_SENSORS,BODY_SENSORS_BACKGROUND"},
+                {en ? "Files" : Tr.t("Файлы"), "READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE"}
         };
         String[][] modes = new String[][] {
                 {"opt_runtime", getString(R.string.opt_runtime)},
@@ -2425,7 +2427,7 @@ public final class GrantActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(12), dp(16), dp(20));
-        TextView head = text(en ? "App permissions" : "Разрешения приложения", 18, true, Look.text);
+        TextView head = text(en ? "App permissions" : Tr.t("Разрешения приложения"), 18, true, Look.text);
         head.setGravity(android.view.Gravity.CENTER);
         box.addView(head);
         TextView note = text(en
@@ -2441,7 +2443,7 @@ public final class GrantActivity extends Activity {
             groupSwitches[i] = sw;
         }
         addSwitchGrid(box, groupSwitches);
-        TextView modeHead = text(en ? "Not a group" : "Это не группа", 16, true, Look.text);
+        TextView modeHead = text(en ? "Not a group" : Tr.t("Это не группа"), 16, true, Look.text);
         modeHead.setGravity(android.view.Gravity.CENTER);
         modeHead.setPadding(0, dp(12), 0, dp(4));
         box.addView(modeHead);
@@ -2451,7 +2453,7 @@ public final class GrantActivity extends Activity {
             modeSwitches[i] = sw;
         }
         addSwitchGrid(box, modeSwitches);
-        Button save = button(en ? "Remember" : "Запомнить");
+        Button save = button(en ? "Remember" : Tr.t("Запомнить"));
         save.setOnClickListener(v -> {
             for (int i = 0; i < groups.length; i++) {
                 writeGroup(groups[i][1], groupSwitches[i].isChecked());
@@ -2705,13 +2707,13 @@ public final class GrantActivity extends Activity {
         }
         String[] labels = new String[] {"Ничего не менять", "Звонки", "SMS"};
         new android.app.AlertDialog.Builder(this)
-                .setTitle("Роль")
+                .setTitle(Tr.t("Роль"))
                 .setItems(labels, (dialog, which) -> {
                     if (which == 0) {
                         appendTerm("Роль не менялась.\n");
                         return;
                     }
-                    runOem(OemExtra.roleScript(picked, which == 2 ? "sms" : "dialer"), which == 2 ? "Роль SMS" : "Роль звонков");
+                    runOem(OemExtra.roleScript(picked, which == 2 ? "sms" : "dialer"), which == 2 ? Tr.t("Роль SMS") : Tr.t("Роль звонков"));
                 })
                 .show();
     }
@@ -2812,7 +2814,7 @@ public final class GrantActivity extends Activity {
             return;
         }
         if (out == null) {
-            statusView.setText("Root: нет    ·    Xposed: не проверен");
+            statusView.setText(Tr.t("Root: нет    ·    Xposed: не проверен"));
             statusView.setTextColor(Look.accent);
             return;
         }
@@ -2827,7 +2829,7 @@ public final class GrantActivity extends Activity {
         } else {
             xposed = "Xposed: не найден";
         }
-        statusView.setText((root ? "Root: есть" : "Root: нет") + "    ·    " + xposed);
+        statusView.setText((root ? Tr.t("Root: есть") : Tr.t("Root: нет")) + "    ·    " + xposed);
         if (root && (bridge || lsposed)) {
             statusView.setTextColor(Color.parseColor("#8FBF8F"));
         } else if (!root) {
@@ -2910,7 +2912,7 @@ public final class GrantActivity extends Activity {
         String out = captureSu(script, 25);
         if ((out == null || out.contains("not found") || out.contains("base64:")) && !fileErrorTold) {
             fileErrorTold = true;
-            String why = out == null ? "root не записал файл" : out.trim();
+            String why = out == null ? Tr.t("root не записал файл") : out.trim();
             runOnUiThread(() -> appendTerm("Файл лога не записался: " + why + "\n"));
         }
     }
@@ -2943,7 +2945,7 @@ public final class GrantActivity extends Activity {
             ClipboardManager clips = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (clips != null && logBody.length() > 0) {
                 clips.setPrimaryClip(ClipData.newPlainText("appspermissions", logBody));
-                Toast.makeText(this, "Лог скопирован", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, Tr.t("Лог скопирован"), Toast.LENGTH_SHORT).show();
             }
         });
         LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
@@ -3049,51 +3051,51 @@ public final class GrantActivity extends Activity {
                 if (space > 0) {
                     shown = comp.substring(0, space);
                 }
-                slice(slices, pkgOf(shown)).notes.add("Сервис специальных возможностей не принят: " + shown);
+                slice(slices, pkgOf(shown)).notes.add(Tr.t("Сервис специальных возможностей не принят: ") + shown);
             } else if (line.startsWith("CHECK listener уже ") || line.startsWith("CHECK listener дописал ")) {
                 String comp = line.startsWith("CHECK listener уже ")
                         ? line.substring("CHECK listener уже ".length()).trim()
                         : line.substring("CHECK listener дописал ".length()).trim();
-                slice(slices, pkgOf(comp)).notes.add("Слушатель уведомлений: " + comp);
+                slice(slices, pkgOf(comp)).notes.add(Tr.t("Слушатель уведомлений: ") + comp);
             } else if (line.startsWith("CHECK простой ")) {
                 String rest = line.substring("CHECK простой ".length()).trim();
                 int sp = rest.indexOf(' ');
                 String pkg = sp < 0 ? rest : rest.substring(0, sp);
                 boolean ok = line.contains("ignore");
                 slice(slices, pkg).notes.add(ok
-                        ? "Простой: галочка «останавливать при простое» снята."
-                        : "Простой: подтверждения ignore в логе нет.");
+                        ? Tr.t("Простой: галочка «останавливать при простое» снята.")
+                        : Tr.t("Простой: подтверждения ignore в логе нет."));
             } else if (line.startsWith("CHECK whitelist ")) {
                 boolean yes = line.endsWith(" да");
                 String mid = line.substring("CHECK whitelist ".length()).trim();
                 String pkg = mid.endsWith(" да") ? mid.substring(0, mid.length() - 3).trim()
                         : mid.endsWith(" нет") ? mid.substring(0, mid.length() - 4).trim() : mid;
                 slice(slices, pkg).notes.add(yes
-                        ? "Энергосбережение: пакет в белом списке Android."
-                        : "Энергосбережение: пакета в белом списке Android нет.");
+                        ? Tr.t("Энергосбережение: пакет в белом списке Android.")
+                        : Tr.t("Энергосбережение: пакета в белом списке Android нет."));
             } else if (line.startsWith("BATTERY ") && line.endsWith(" whitelist")) {
                 String pkg = line.substring("BATTERY ".length(), line.length() - " whitelist".length()).trim();
-                slice(slices, pkg).notes.add("Батарея: whitelist подтверждён.");
+                slice(slices, pkg).notes.add(Tr.t("Батарея: whitelist подтверждён."));
             } else if (line.startsWith("FAIL battery ")) {
                 slice(slices, line.substring("FAIL battery ".length()).trim().split(" ")[0])
-                        .notes.add("Батарея: в белый список не встал.");
+                        .notes.add(Tr.t("Батарея: в белый список не встал."));
             }
         }
         if (slices.isEmpty()) {
-            return "В этом проходе строк о выданных правах нет. Если root не дан или пакет android в LSPosed не отмечен, смотри короткий итог.";
+            return Tr.t("В этом проходе строк о выданных правах нет. Если root не дан или пакет android в LSPosed не отмечен, смотри короткий итог.");
         }
         StringBuilder msg = new StringBuilder();
-        msg.append("Здесь список по каждому приложению. «Не заявляло» — права в манифесте нет, ставить было нечего и пункта в Настройках не появится. Это не отказ системы.\n");
+        msg.append(Tr.t("Здесь список по каждому приложению. «Не заявляло» — права в манифесте нет, ставить было нечего и пункта в Настройках не появится. Это не отказ системы.\n"));
         for (String pkg : slices.keySet()) {
             GrantSlice slice = slices.get(pkg);
             msg.append("\n").append(pkg).append("\n");
-            appendBlock(msg, "Обычные разрешения, система приняла", slice.runtime);
+            appendBlock(msg, Tr.t("Обычные разрешения, система приняла"), slice.runtime);
             appendBlock(msg, "Обычные, pm grant не ставит", slice.skipped);
-            appendBlock(msg, "Обычные, команда вернула ошибку", slice.runtimeFail);
-            appendBlock(msg, "Специальный доступ, режим встал", slice.specialOk);
-            appendBlock(msg, "Специальный доступ, в манифесте есть, но не закрепилось", slice.specialFail);
-            appendBlock(msg, "Приложение это не заявляло", slice.notDeclared);
-            appendBlock(msg, "Ещё по этому пакету", slice.notes);
+            appendBlock(msg, Tr.t("Обычные, команда вернула ошибку"), slice.runtimeFail);
+            appendBlock(msg, Tr.t("Специальный доступ, режим встал"), slice.specialOk);
+            appendBlock(msg, Tr.t("Специальный доступ, в манифесте есть, но не закрепилось"), slice.specialFail);
+            appendBlock(msg, Tr.t("Приложение это не заявляло"), slice.notDeclared);
+            appendBlock(msg, Tr.t("Ещё по этому пакету"), slice.notes);
         }
         return msg.toString();
     }
@@ -3178,23 +3180,23 @@ public final class GrantActivity extends Activity {
             }
         }
         StringBuilder msg = new StringBuilder();
-        msg.append("Время: ").append(stamp()).append("\n\n");
-        msg.append("Это отзыв, не выдача. Данные приложений не стирались.\n\n");
-        msg.append("Что получилось:\n");
-        msg.append("• Пакетов с сбросом режимов: ").append(reset).append(".\n");
-        msg.append("• Снятых разрешений, которые система позволила снять: ").append(revoked).append(".\n");
-        msg.append("• Строк Oxygen только этих пакетов: ").append(oxygen).append(".\n");
-        msg.append("• Служб, вынутых из списков: ").append(removed).append(".\n");
+        msg.append(Tr.t("Время: ")).append(stamp()).append("\n\n");
+        msg.append(Tr.t("Это отзыв, не выдача. Данные приложений не стирались.\n\n"));
+        msg.append(Tr.t("Что получилось:\n"));
+        msg.append(Tr.t("• Пакетов с сбросом режимов: ")).append(reset).append(".\n");
+        msg.append(Tr.t("• Снятых разрешений, которые система позволила снять: ")).append(revoked).append(".\n");
+        msg.append(Tr.t("• Строк Oxygen только этих пакетов: ")).append(oxygen).append(".\n");
+        msg.append(Tr.t("• Служб, вынутых из списков: ")).append(removed).append(".\n");
         if (skippedCore > 0) {
-            msg.append("• Системное ядро пропущено: ").append(skippedCore).append(". Интерфейс и настройки не обнулялись.\n");
+            msg.append(Tr.t("• Системное ядро пропущено: ")).append(skippedCore).append(Tr.t(". Интерфейс и настройки не обнулялись.\n"));
         }
         if (dataKept) {
-            msg.append("• Файлы приложений на месте.\n");
+            msg.append(Tr.t("• Файлы приложений на месте.\n"));
         }
         if (result.length() > 0) {
             msg.append("\n").append(result).append(".\n");
         }
-        msg.append("\nПрава, которые ставятся сами при установке, остались. Это нормально для свежего пакета.");
+        msg.append(Tr.t("\nПрава, которые ставятся сами при установке, остались. Это нормально для свежего пакета."));
         return msg.toString();
     }
 
@@ -3245,74 +3247,74 @@ public final class GrantActivity extends Activity {
             }
         }
         StringBuilder msg = new StringBuilder();
-        msg.append("Время: ").append(stamp()).append("\n\n");
-        msg.append("Что просили:\n");
-        if (on("opt_runtime")) msg.append("• обычные разрешения\n");
-        if (on("opt_special")) msg.append("• специальный доступ\n");
-        if (on(BATTERY)) msg.append("• снять энергосбережение\n");
-        if (on("opt_idle")) msg.append("• не останавливать при простое\n");
-        if (on("opt_popup")) msg.append("• всплывающие окна из фона\n");
-        if (on("opt_listener")) msg.append("• уведомления устройства\n");
-        if (on("opt_access")) msg.append("• сервис специальных возможностей\n");
-        if (on("opt_vpn")) msg.append("• режим VPN\n");
-        if (on("opt_admin")) msg.append("• администратор устройства\n");
-        if (on("opt_links")) msg.append("• поддерживаемые ссылки: все, режим всегда\n");
+        msg.append(Tr.t("Время: ")).append(stamp()).append("\n\n");
+        msg.append(Tr.t("Что просили:\n"));
+        if (on("opt_runtime")) msg.append(Tr.t("• обычные разрешения\n"));
+        if (on("opt_special")) msg.append(Tr.t("• специальный доступ\n"));
+        if (on(BATTERY)) msg.append(Tr.t("• снять энергосбережение\n"));
+        if (on("opt_idle")) msg.append(Tr.t("• не останавливать при простое\n"));
+        if (on("opt_popup")) msg.append(Tr.t("• всплывающие окна из фона\n"));
+        if (on("opt_listener")) msg.append(Tr.t("• уведомления устройства\n"));
+        if (on("opt_access")) msg.append(Tr.t("• сервис специальных возможностей\n"));
+        if (on("opt_vpn")) msg.append(Tr.t("• режим VPN\n"));
+        if (on("opt_admin")) msg.append(Tr.t("• администратор устройства\n"));
+        if (on("opt_links")) msg.append(Tr.t("• поддерживаемые ссылки: все, режим всегда\n"));
         msg.append("\nЧто получилось:\n");
         if (on("opt_runtime")) {
-            msg.append("• Обычные разрешения: без ошибки прошло ").append(pmOk).append(".\n");
+            msg.append(Tr.t("• Обычные разрешения: без ошибки прошло ")).append(pmOk).append(".\n");
         }
         if (on("opt_special") || on("opt_popup") || on("opt_vpn")) {
-            msg.append("• Специальные режимы: встало ").append(verifyOk)
-                    .append(", не встало ").append(verifyFail).append(".\n");
+            msg.append(Tr.t("• Специальные режимы: встало ")).append(verifyOk)
+                    .append(Tr.t(", не встало ")).append(verifyFail).append(".\n");
         }
         if (on("opt_access")) {
             if (accessBad == 0 && accessOk > 0) {
-                msg.append("• Сервис специальных возможностей: включён.\n");
+                msg.append(Tr.t("• Сервис специальных возможностей: включён.\n"));
             } else if (accessOk == 0 && accessBad == 0) {
-                msg.append("• Сервис специальных возможностей: у выбранных приложений своей службы нет, включать было нечего.\n");
+                msg.append(Tr.t("• Сервис специальных возможностей: у выбранных приложений своей службы нет, включать было нечего.\n"));
             } else {
-                msg.append("• Сервис специальных возможностей: список система не приняла.\n");
+                msg.append(Tr.t("• Сервис специальных возможностей: список система не приняла.\n"));
             }
         }
         if (on("opt_idle")) {
             msg.append(idleOk
-                    ? "• Простой: галочка снята.\n"
-                    : "• Простой: подтверждения в логе нет.\n");
+                    ? Tr.t("• Простой: галочка снята.\n")
+                    : Tr.t("• Простой: подтверждения в логе нет.\n"));
         }
         if (on(BATTERY)) {
             if (whitelist && (oxygenWrote || oxygenAlready)) {
-                msg.append("• Энергосбережение: белый список есть, запись Oxygen на месте.\n");
+                msg.append(Tr.t("• Энергосбережение: белый список есть, запись Oxygen на месте.\n"));
             } else if (whitelist) {
-                msg.append("• Энергосбережение: белый список Android есть. Страницу Oxygen сверь в логе.\n");
+                msg.append(Tr.t("• Энергосбережение: белый список Android есть. Страницу Oxygen сверь в логе.\n"));
             } else if (whitelistNo) {
-                msg.append("• Энергосбережение: в белом списке пакета нет.\n");
+                msg.append(Tr.t("• Энергосбережение: в белом списке пакета нет.\n"));
             } else {
-                msg.append("• Энергосбережение: в этом проходе подтверждения не видно.\n");
+                msg.append(Tr.t("• Энергосбережение: в этом проходе подтверждения не видно.\n"));
             }
         }
         if (fails.isEmpty() && notDeclared == 0 && accessBad == 0 && !log.contains("Root не дан") && !log.contains("system нет ответа")) {
-            msg.append("\nОтказов по проверке нет.\n");
+            msg.append(Tr.t("\nОтказов по проверке нет.\n"));
         }
         if (notDeclared > 0) {
-            msg.append("\nНе запрашивали: ").append(notDeclared).append(" разрешений нет в манифесте приложения, ставить было нечего.\n");
+            msg.append(Tr.t("\nНе запрашивали: ")).append(notDeclared).append(Tr.t(" разрешений нет в манифесте приложения, ставить было нечего.\n"));
         }
         if (!fails.isEmpty()) {
-            msg.append("\nНе встало:\n");
+            msg.append(Tr.t("\nНе встало:\n"));
             for (int i = 0; i < fails.size(); i++) {
                 msg.append("• ").append(fails.get(i)).append("\n");
             }
             if (verifyFail - notDeclared > fails.size()) {
-                msg.append("• и ещё ").append(verifyFail - notDeclared - fails.size()).append("\n");
+                msg.append(Tr.t("• и ещё ")).append(verifyFail - notDeclared - fails.size()).append("\n");
             }
         }
         if (log.contains("Root не дан")) {
-            msg.append("\nRoot не дан. Разреши пакет в KernelSU. Строка статуса сверху как раз про это.\n");
+            msg.append(Tr.t("\nRoot не дан. Разреши пакет в KernelSU. Строка статуса сверху как раз про это.\n"));
         }
         if (on("opt_logfile")) {
-            msg.append("\nТот же текст дописан в файл:\n").append(LOG_FILE)
-                    .append("\nОчистка окна этот файл не стирает.\n");
+            msg.append(Tr.t("\nТот же текст дописан в файл:\n")).append(LOG_FILE)
+                    .append(Tr.t("\nОчистка окна этот файл не стирает.\n"));
         }
-        msg.append("\nКнопка «Подробнее» показывает, какое разрешение какому приложению встало.");
+        msg.append(Tr.t("\nКнопка «Подробнее» показывает, какое разрешение какому приложению встало."));
         return msg.toString();
     }
 

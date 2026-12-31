@@ -9,7 +9,8 @@ public final class LiveNoteTap extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        Tr.attach(context);
         String which = intent == null ? "" : intent.getStringExtra("which");
-        LiveLab.report("Кнопка уведомления нажата: " + (which == null || which.length() == 0 ? "без имени" : which) + ".");
+        LiveLab.report(Tr.t("Кнопка уведомления нажата: ") + (which == null || which.length() == 0 ? Tr.t("без имени") : Tr.t(which)) + ".");
     }
 }

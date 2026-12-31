@@ -8,22 +8,24 @@ public final class GrantTile extends TileService {
 
     @Override
     public void onStartListening() {
+        Tr.attach(this);
         Tile tile = getQsTile();
         if (tile == null) {
             return;
         }
-        tile.setLabel("Выдать текущему");
+        tile.setLabel(Tr.t("Выдать текущему"));
         tile.setState(Tile.STATE_INACTIVE);
         tile.updateTile();
     }
 
     @Override
     public void onClick() {
+        Tr.attach(this);
         unlockAndRun(() -> {
             Tile tile = getQsTile();
             if (tile != null) {
                 tile.setState(Tile.STATE_ACTIVE);
-                tile.setSubtitle("смотрю экран");
+                tile.setSubtitle(Tr.t("смотрю экран"));
                 tile.updateTile();
             }
             new Thread(() -> {
@@ -32,7 +34,7 @@ public final class GrantTile extends TileService {
                 if (pkg.length() > 0) {
                     GrantEngine.grant(this, pkg, user);
                 }
-                final String shown = pkg.length() == 0 ? "нет пакета" : pkg;
+                final String shown = pkg.length() == 0 ? Tr.t("нет пакета") : pkg;
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                     Tile done = getQsTile();
                     if (done != null) {

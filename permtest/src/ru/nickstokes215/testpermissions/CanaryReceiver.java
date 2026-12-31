@@ -19,6 +19,7 @@ public final class CanaryReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        Tr.attach(context);
         android.content.SharedPreferences prefs = context.getSharedPreferences("probe", Context.MODE_PRIVATE);
         long due = prefs.getLong("canary_due", 0L);
         long start = prefs.getLong("canary_start", 0L);
@@ -28,18 +29,19 @@ public final class CanaryReceiver extends BroadcastReceiver {
         boolean same = oldPid == Process.myPid();
         boolean a11y = enabled(context);
         boolean clip = clipboard(context);
-        String report = "Стресс-тест\n"
-                + "процесс: " + (same ? "тот же pid " + oldPid + ", не убивали" : "новый pid " + Process.myPid() + ", старый " + oldPid + " — процесс поднимали заново") + "\n"
-                + "опоздание будильника: " + late + " с\n"
-                + "спецвозможности: " + (a11y ? "включены" : "нет") + "\n"
-                + "буфер из приёмника: " + (clip ? "прочитался" : "нет") + "\n"
-                + "старт: " + start + "\n"
-                + "факт: " + now;
+        String report = Tr.t("Стресс-тест\n")
+                + Tr.t("процесс: ") + (same ? Tr.t("тот же pid ") + oldPid + Tr.t(", не убивали") : Tr.t("новый pid ") + Process.myPid() + Tr.t(", старый ") + oldPid + Tr.t(" — процесс поднимали заново")) + "\n"
+                + Tr.t("опоздание будильника: ") + late + Tr.t(" с\n")
+                + Tr.t("спецвозможности: ") + (a11y ? Tr.t("включены") : Tr.t("нет")) + "\n"
+                + Tr.t("буфер из приёмника: ") + (clip ? Tr.t("прочитался") : Tr.t("нет")) + "\n"
+                + Tr.t("старт: ") + start + "\n"
+                + Tr.t("факт: ") + now;
         prefs.edit().putString("canary_report", report).putBoolean("canary_done", true).apply();
         post(context, report);
     }
 
     private static boolean enabled(Context context) {
+        Tr.attach(context);
         try {
             String cur = Settings.Secure.getString(context.getContentResolver(),
                     Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
@@ -50,6 +52,7 @@ public final class CanaryReceiver extends BroadcastReceiver {
     }
 
     private static boolean clipboard(Context context) {
+        Tr.attach(context);
         try {
             android.content.ClipboardManager clips =
                     (android.content.ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -60,14 +63,15 @@ public final class CanaryReceiver extends BroadcastReceiver {
     }
 
     private static void post(Context context, String report) {
+        Tr.attach(context);
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) {
             return;
         }
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(
-                    "canary", "Стресс-тест", NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("Отчёт после сна экрана");
+                    "canary", Tr.t("Стресс-тест"), NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription(Tr.t("Отчёт после сна экрана"));
             nm.createNotificationChannel(channel);
         }
         Intent open = new Intent(context, LiveFsiActivity.class);
@@ -79,7 +83,7 @@ public final class CanaryReceiver extends BroadcastReceiver {
                 ? new Notification.Builder(context, "canary")
                 : new Notification.Builder(context);
         builder.setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle("Стресс-тест готов")
+                .setContentTitle(Tr.t("Стресс-тест готов"))
                 .setContentText(report)
                 .setStyle(new Notification.BigTextStyle().bigText(report))
                 .setContentIntent(full)
@@ -90,6 +94,7 @@ public final class CanaryReceiver extends BroadcastReceiver {
     }
 
     public static void arm(Context context, int minutes) {
+        Tr.attach(context);
         long now = System.currentTimeMillis();
         long due = now + minutes * 60L * 1000L;
         context.getSharedPreferences("probe", Context.MODE_PRIVATE).edit()

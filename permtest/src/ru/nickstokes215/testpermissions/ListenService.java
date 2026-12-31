@@ -16,7 +16,7 @@ public final class ListenService extends NotificationListenerService {
     public static String dump() {
         synchronized (LINES) {
             if (LINES.isEmpty()) {
-                return "Слушатель ещё ничего не принёс. Если доступ не выдан, список так и останется пустым.";
+                return Tr.t("Слушатель ещё ничего не принёс. Если доступ не выдан, список так и останется пустым.");
             }
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < LINES.size(); i++) {

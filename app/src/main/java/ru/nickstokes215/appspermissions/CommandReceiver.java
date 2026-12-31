@@ -13,6 +13,7 @@ public final class CommandReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        Tr.attach(context);
         if (intent == null) {
             return;
         }
@@ -22,7 +23,7 @@ public final class CommandReceiver extends BroadcastReceiver {
         if (!trusted && (key == null || !key.equals(GrantEngine.key(context)))) {
             try {
                 android.provider.Settings.Global.putString(context.getContentResolver(),
-                        "s1p_cmd_out", "отказано: нужен ключ или shell");
+                        "s1p_cmd_out", Tr.t("отказано: нужен ключ или shell"));
             } catch (Throwable ignored) {
             }
             return;
@@ -44,7 +45,7 @@ public final class CommandReceiver extends BroadcastReceiver {
         } catch (Throwable t) {
             try {
                 android.provider.Settings.Global.putString(context.getContentResolver(),
-                        "s1p_cmd_out", "служба не стартовала: " + t.getClass().getSimpleName());
+                        "s1p_cmd_out", Tr.t("служба не стартовала: ") + t.getClass().getSimpleName());
             } catch (Throwable ignored) {
             }
         }

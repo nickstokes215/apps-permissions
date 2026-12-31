@@ -42,17 +42,17 @@ public final class RootShell {
                 reader.join(1500);
                 if (!finished) {
                     process.destroyForcibly();
-                    why.append(bins[i]).append(": таймаут\n");
+                    why.append(bins[i]).append(Tr.t(": таймаут\n"));
                     continue;
                 }
                 if (process.exitValue() == 0) {
                     return buf.toString();
                 }
-                why.append(bins[i]).append(" код ").append(process.exitValue()).append('\n').append(buf);
+                why.append(bins[i]).append(Tr.t(" код ")).append(process.exitValue()).append('\n').append(buf);
             } catch (Throwable t) {
-                why.append(bins[i]).append(": нет\n");
+                why.append(bins[i]).append(Tr.t(": нет\n"));
             }
         }
-        return why.length() == 0 ? "root не ответил" : why.toString();
+        return why.length() == 0 ? Tr.t("root не ответил") : why.toString();
     }
 }

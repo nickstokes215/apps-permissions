@@ -67,73 +67,74 @@ public final class LiveLab {
     }
 
     public static void mount(Activity activity, LinearLayout page, boolean detailed) {
+        Tr.attach(activity);
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         View rule = new View(activity);
         rule.setBackgroundColor(0xFF2A2A2A);
         root.addView(rule, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 1)));
-        TextView title = label(activity, "Фоновая активность", 18, true, 0xFFFFFFFF);
+        TextView title = label(activity, Tr.t("Фоновая активность"), 18, true, 0xFFFFFFFF);
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, 0, 0, dp(activity, 6));
         root.addView(title);
         root.addView(label(activity, detailed
-                ? "Это не выдача прав, а проверка, пускает ли система этот пакет в фон. Службы specialUse, dataSync и connectedDevice стартуют на две секунды. Исключение ForegroundServiceStartNotAllowedException и отказ типа пишутся сюда, а не тостом. Точный будильник ставится на +10 секунд, в строке будет фактическая задержка. Рядом читаются корзина App Standby, игнор оптимизации батареи, автоотзыв и флаг гибернации, если прошивка отдаёт его обычному пакету. Полноэкранный интент ждёт 5 секунд: за это время погаси экран. Уведомления ниже другие: тихое, heads-up, закреплённое и с кнопкой. Если слушатель этого пакета включён, мини-лог показывает чужие уведомления. Буфер проверяется сразу и через 4 секунды после сворачивания, из недавних пакет не смахивать. Оверлей — маленькое окно, его можно перетащить. FLAG_SECURE закрывает это окно от скриншота. Запись идёт в /sdcard/Download и в корень /sdcard. Частичные фото — режим Android 14 READ_MEDIA_VISUAL_USER_SELECTED. Геолокация из фона ждёт 10 секунд после сворачивания. Камера и микрофон открываются на полторы секунды, чтобы зажглась зелёная точка."
-                : "Службы, будильник +10 с, корзина батареи, полный экран, уведомления, буфер, оверлей, файлы, фон геолокации, камера и микрофон.",
+                ? Tr.t("Это не выдача прав, а проверка, пускает ли система этот пакет в фон. Службы specialUse, dataSync и connectedDevice стартуют на две секунды. Исключение ForegroundServiceStartNotAllowedException и отказ типа пишутся сюда, а не тостом. Точный будильник ставится на +10 секунд, в строке будет фактическая задержка. Рядом читаются корзина App Standby, игнор оптимизации батареи, автоотзыв и флаг гибернации, если прошивка отдаёт его обычному пакету. Полноэкранный интент ждёт 5 секунд: за это время погаси экран. Уведомления ниже другие: тихое, heads-up, закреплённое и с кнопкой. Если слушатель этого пакета включён, мини-лог показывает чужие уведомления. Буфер проверяется сразу и через 4 секунды после сворачивания, из недавних пакет не смахивать. Оверлей — маленькое окно, его можно перетащить. FLAG_SECURE закрывает это окно от скриншота. Запись идёт в /sdcard/Download и в корень /sdcard. Частичные фото — режим Android 14 READ_MEDIA_VISUAL_USER_SELECTED. Геолокация из фона ждёт 10 секунд после сворачивания. Камера и микрофон открываются на полторы секунды, чтобы зажглась зелёная точка.")
+                : Tr.t("Службы, будильник +10 с, корзина батареи, полный экран, уведомления, буфер, оверлей, файлы, фон геолокации, камера и микрофон."),
                 14, false, 0xFFB5B5B5));
-        out = label(activity, LOG.length() == 0 ? "Журнал пуст." : LOG.toString().trim(), 13, false, 0xFFD7E6D4);
+        out = label(activity, LOG.length() == 0 ? Tr.t("Журнал пуст.") : LOG.toString().trim(), 13, false, 0xFFD7E6D4);
         out.setTypeface(android.graphics.Typeface.MONOSPACE);
         out.setTextIsSelectable(true);
         root.addView(out);
 
-        head(activity, root, "Службы Android 14/15");
+        head(activity, root, Tr.t("Службы Android 14/15"));
         pair(activity, root,
                 button(activity, "specialUse", v -> startFg(activity, "specialUse")),
                 button(activity, "dataSync", v -> startFg(activity, "dataSync")));
         root.addView(wide(activity, button(activity, "connectedDevice", v -> startFg(activity, "connectedDevice"))));
 
-        head(activity, root, "Будильник и ограничения");
+        head(activity, root, Tr.t("Будильник и ограничения"));
         pair(activity, root,
-                button(activity, "Будильник +10 с", v -> armAlarm(activity)),
-                button(activity, "Корзина и гибернация", v -> readLimits(activity)));
+                button(activity, Tr.t("Будильник +10 с"), v -> armAlarm(activity)),
+                button(activity, Tr.t("Корзина и гибернация"), v -> readLimits(activity)));
 
-        head(activity, root, "Полный экран и уведомления");
+        head(activity, root, Tr.t("Полный экран и уведомления"));
         pair(activity, root,
-                button(activity, "Полный экран через 5 с", v -> armFullScreen(activity)),
-                button(activity, "Тихое", v -> postKind(activity, "silent")));
+                button(activity, Tr.t("Полный экран через 5 с"), v -> armFullScreen(activity)),
+                button(activity, Tr.t("Тихое"), v -> postKind(activity, "silent")));
         pair(activity, root,
                 button(activity, "Heads-up", v -> postKind(activity, "heads")),
-                button(activity, "Закреплённое", v -> postKind(activity, "ongoing")));
+                button(activity, Tr.t("Закреплённое"), v -> postKind(activity, "ongoing")));
         pair(activity, root,
-                button(activity, "С кнопкой", v -> postKind(activity, "action")),
-                button(activity, "Лог слушателя", v -> refreshListener()));
+                button(activity, Tr.t("С кнопкой"), v -> postKind(activity, "action")),
+                button(activity, Tr.t("Лог слушателя"), v -> refreshListener()));
         listener = label(activity, ListenService.dump(), 13, false, 0xFFB5B5B5);
         listener.setTextIsSelectable(true);
         root.addView(listener);
 
-        head(activity, root, "Буфер, оверлей, захват");
+        head(activity, root, Tr.t("Буфер, оверлей, захват"));
         pair(activity, root,
-                button(activity, "Буфер сейчас", v -> clipNow(activity)),
-                button(activity, "Буфер через 4 с", v -> clipLater(activity)));
+                button(activity, Tr.t("Буфер сейчас"), v -> clipNow(activity)),
+                button(activity, Tr.t("Буфер через 4 с"), v -> clipLater(activity)));
         pair(activity, root,
-                button(activity, "Показать оверлей", v -> showOverlay(activity)),
-                button(activity, "Убрать оверлей", v -> hideOverlay(activity)));
+                button(activity, Tr.t("Показать оверлей"), v -> showOverlay(activity)),
+                button(activity, Tr.t("Убрать оверлей"), v -> hideOverlay(activity)));
         root.addView(wide(activity, button(activity, "FLAG_SECURE", v -> toggleSecure(activity))));
 
-        head(activity, root, "Хранилище и фото");
+        head(activity, root, Tr.t("Хранилище и фото"));
         pair(activity, root,
-                button(activity, "Запись Download", v -> writeFile(activity, new File("/sdcard/Download/TestPermissions-live.txt"))),
-                button(activity, "Чтение Download", v -> readFile(activity, new File("/sdcard/Download/TestPermissions-live.txt"))));
+                button(activity, Tr.t("Запись Download"), v -> writeFile(activity, new File("/sdcard/Download/TestPermissions-live.txt"))),
+                button(activity, Tr.t("Чтение Download"), v -> readFile(activity, new File("/sdcard/Download/TestPermissions-live.txt"))));
         pair(activity, root,
-                button(activity, "Запись /sdcard", v -> writeFile(activity, new File("/sdcard/TestPermissions-live.txt"))),
-                button(activity, "Чтение /sdcard", v -> readFile(activity, new File("/sdcard/TestPermissions-live.txt"))));
+                button(activity, Tr.t("Запись /sdcard"), v -> writeFile(activity, new File("/sdcard/TestPermissions-live.txt"))),
+                button(activity, Tr.t("Чтение /sdcard"), v -> readFile(activity, new File("/sdcard/TestPermissions-live.txt"))));
         pair(activity, root,
-                button(activity, "Статус хранилища", v -> storageStatus(activity)),
-                button(activity, "Частичные фото", v -> askPhotos(activity)));
+                button(activity, Tr.t("Статус хранилища"), v -> storageStatus(activity)),
+                button(activity, Tr.t("Частичные фото"), v -> askPhotos(activity)));
 
-        head(activity, root, "Геолокация, камера, микрофон");
+        head(activity, root, Tr.t("Геолокация, камера, микрофон"));
         pair(activity, root,
-                button(activity, "Геолокация через 10 с", v -> armLocation(activity)),
-                button(activity, "Камера и микрофон", v -> armSensors(activity)));
+                button(activity, Tr.t("Геолокация через 10 с"), v -> armLocation(activity)),
+                button(activity, Tr.t("Камера и микрофон"), v -> armSensors(activity)));
 
         page.addView(root, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -145,6 +146,7 @@ public final class LiveLab {
     }
 
     public static void onPermission(Activity activity, int code) {
+        Tr.attach(activity);
         if (code == REQ_CAM && "cam".equals(pending)) {
             pending = "";
             armSensors(activity);
@@ -161,6 +163,10 @@ public final class LiveLab {
     }
 
     public static void report(String line) {
+        if (line == null) {
+            line = "";
+        }
+        line = Tr.t(line);
         synchronized (LOG) {
             LOG.append(line).append('\n');
             if (LOG.length() > 6000) {
@@ -187,8 +193,9 @@ public final class LiveLab {
     }
 
     private static void startFg(Activity activity, String kind) {
+        Tr.attach(activity);
         if ("specialUse".equals(kind) && Build.VERSION.SDK_INT < 34) {
-            report("specialUse: тип есть с Android 14. Сейчас API " + Build.VERSION.SDK_INT + ", старт не вызывался.");
+            report(Tr.t("specialUse: тип есть с Android 14. Сейчас API ") + Build.VERSION.SDK_INT + Tr.t(", старт не вызывался."));
             return;
         }
         try {
@@ -199,18 +206,19 @@ public final class LiveLab {
             } else {
                 activity.startService(intent);
             }
-            report(kind + ": startForegroundService принят процессом. Жду, поднимет ли startForeground.");
+            report(kind + Tr.t(": startForegroundService принят процессом. Жду, поднимет ли startForeground."));
         } catch (Throwable t) {
             String name = t.getClass().getSimpleName();
-            report(kind + ": система не дала старт: " + name
+            report(kind + Tr.t(": система не дала старт: ") + name
                     + (t.getMessage() == null ? "" : " — " + t.getMessage())
                     + (name.contains("ForegroundServiceStartNotAllowed")
-                    ? ". Приложение было в фоне или тип службы для этого старта закрыт."
+                    ? Tr.t(". Приложение было в фоне или тип службы для этого старта закрыт.")
                     : "."));
         }
     }
 
     private static void armAlarm(Activity activity) {
+        Tr.attach(activity);
         AlarmManager alarms = (AlarmManager) activity.getSystemService(Context.ALARM_SERVICE);
         if (alarms == null) {
             report("Будильник: AlarmManager нет.");
@@ -222,7 +230,7 @@ public final class LiveLab {
                 activity.startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                         Uri.parse("package:" + activity.getPackageName())));
             } catch (Throwable t) {
-                report("Страница будильника не открылась: " + t.getClass().getSimpleName());
+                report(Tr.t("Страница будильника не открылась: ") + t.getClass().getSimpleName());
             }
             return;
         }
@@ -235,11 +243,12 @@ public final class LiveLab {
             alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
             report("Будильник поставлен на +10 с. Не смахивай приложение из недавних.");
         } catch (Throwable t) {
-            report("Будильник не встал: " + t.getClass().getSimpleName() + " — " + t.getMessage());
+            report(Tr.t("Будильник не встал: ") + t.getClass().getSimpleName() + " — " + t.getMessage());
         }
     }
 
     private static void readLimits(Activity activity) {
+        Tr.attach(activity);
         StringBuilder sb = new StringBuilder();
         UsageStatsManager usage = (UsageStatsManager) activity.getSystemService(Context.USAGE_STATS_SERVICE);
         if (usage != null) {
@@ -248,33 +257,34 @@ public final class LiveLab {
         }
         PowerManager power = (PowerManager) activity.getSystemService(Context.POWER_SERVICE);
         boolean ignore = power != null && power.isIgnoringBatteryOptimizations(activity.getPackageName());
-        sb.append("Игнор оптимизации батареи: ").append(ignore ? "да" : "нет").append(". ");
+        sb.append(Tr.t("Игнор оптимизации батареи: ")).append(ignore ? Tr.t("да") : Tr.t("нет")).append(". ");
         if (Build.VERSION.SDK_INT >= 30) {
             AppOpsManager ops = (AppOpsManager) activity.getSystemService(Context.APP_OPS_SERVICE);
             try {
                 int mode = ops.unsafeCheckOpNoThrow("android:auto_revoke_permissions_if_unused",
                         Process.myUid(), activity.getPackageName());
-                sb.append("Автоотзыв: ").append(modeName(mode)).append(". ");
+                sb.append(Tr.t("Автоотзыв: ")).append(modeName(mode)).append(". ");
             } catch (Throwable t) {
-                sb.append("Автоотзыв не прочитался: ").append(t.getClass().getSimpleName()).append(". ");
+                sb.append(Tr.t("Автоотзыв не прочитался: ")).append(t.getClass().getSimpleName()).append(". ");
             }
         }
-        sb.append("Гибернация: ").append(hibernating(activity)).append(".");
+        sb.append(Tr.t("Гибернация: ")).append(hibernating(activity)).append(".");
         report(sb.toString());
     }
 
     private static String hibernating(Activity activity) {
+        Tr.attach(activity);
         try {
             Object mgr = activity.getSystemService("app_hibernation");
             if (mgr == null) {
-                return "службы нет";
+                return Tr.t("службы нет");
             }
             Object value = mgr.getClass().getMethod("isHibernatingForUser", String.class, int.class)
                     .invoke(mgr, activity.getPackageName(), 0);
             return String.valueOf(value);
         } catch (Throwable t) {
-            return "из процесса не читается (" + t.getClass().getSimpleName()
-                    + "). Обычному пакету нужен MANAGE_APP_HIBERNATION, смотри автоотзыв";
+            return Tr.t("из процесса не читается (") + t.getClass().getSimpleName()
+                    + Tr.t("). Обычному пакету нужен MANAGE_APP_HIBERNATION, смотри автоотзыв");
         }
     }
 
@@ -286,30 +296,32 @@ public final class LiveLab {
         if (bucket == 40) return "rare";
         if (bucket == 45) return "restricted";
         if (bucket == 50) return "never";
-        return "другое";
+        return Tr.t("другое");
     }
 
     private static String modeName(int mode) {
-        if (mode == AppOpsManager.MODE_ALLOWED) return "allow, система может отозвать";
-        if (mode == AppOpsManager.MODE_IGNORED) return "ignore, автоотзыв выключен";
+        if (mode == AppOpsManager.MODE_ALLOWED) return Tr.t("allow, система может отозвать");
+        if (mode == AppOpsManager.MODE_IGNORED) return Tr.t("ignore, автоотзыв выключен");
         if (mode == AppOpsManager.MODE_DEFAULT) return "default";
         if (mode == AppOpsManager.MODE_ERRORED) return "deny";
         return String.valueOf(mode);
     }
 
     private static void armFullScreen(Activity activity) {
+        Tr.attach(activity);
         boolean allowed = true;
         if (Build.VERSION.SDK_INT >= 34) {
             NotificationManager nm = (NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
             allowed = nm != null && nm.canUseFullScreenIntent();
         }
         report(allowed
-                ? "Полный экран через 5 с. Погаси экран сейчас."
-                : "USE_FULL_SCREEN_INTENT не выдан. Уведомление всё равно встанет, но на блокировку может не пробить. Погаси экран.");
+                ? Tr.t("Полный экран через 5 с. Погаси экран сейчас.")
+                : Tr.t("USE_FULL_SCREEN_INTENT не выдан. Уведомление всё равно встанет, но на блокировку может не пробить. Погаси экран."));
         HANDLER.postDelayed(() -> postFullScreen(activity), 5000L);
     }
 
     private static void postFullScreen(Activity activity) {
+        Tr.attach(activity);
         NotificationManager nm = (NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) {
             report("Полный экран: NotificationManager нет.");
@@ -322,7 +334,7 @@ public final class LiveLab {
             return;
         }
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel = new NotificationChannel("tp_fsi", "Полный экран", NotificationManager.IMPORTANCE_HIGH);
+            NotificationChannel channel = new NotificationChannel("tp_fsi", Tr.t("Полный экран"), NotificationManager.IMPORTANCE_HIGH);
             nm.createNotificationChannel(channel);
         }
         Intent launch = new Intent(activity, LiveFsiActivity.class);
@@ -331,8 +343,8 @@ public final class LiveLab {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder = new Notification.Builder(activity, "tp_fsi")
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("Полный экран")
-                .setContentText("Проверка блокировки")
+                .setContentTitle(Tr.t("Полный экран"))
+                .setContentText(Tr.t("Проверка блокировки"))
                 .setCategory(Notification.CATEGORY_CALL)
                 .setPriority(Notification.PRIORITY_MAX)
                 .setFullScreenIntent(full, true)
@@ -342,6 +354,7 @@ public final class LiveLab {
     }
 
     private static void postKind(Activity activity, String kind) {
+        Tr.attach(activity);
         NotificationManager nm = (NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) {
             return;
@@ -356,7 +369,7 @@ public final class LiveLab {
                 ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_LOW;
         String channelId = "tp_note_" + kind;
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel = new NotificationChannel(channelId, "Проверка " + kind, importance);
+            NotificationChannel channel = new NotificationChannel(channelId, Tr.t("Проверка ") + kind, importance);
             if (importance == NotificationManager.IMPORTANCE_LOW) {
                 channel.setSound(null, null);
             }
@@ -364,8 +377,8 @@ public final class LiveLab {
         }
         Notification.Builder builder = new Notification.Builder(activity, channelId)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("Проверка " + kind)
-                .setContentText("Тестовое приложение")
+                .setContentTitle(Tr.t("Проверка ") + kind)
+                .setContentText(Tr.t("Тестовое приложение"))
                 .setAutoCancel(!"ongoing".equals(kind));
         if ("silent".equals(kind)) {
             builder.setPriority(Notification.PRIORITY_MIN);
@@ -381,41 +394,45 @@ public final class LiveLab {
             tap.putExtra("which", "Пауза");
             PendingIntent pi = PendingIntent.getBroadcast(activity, 63, tap,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            builder.addAction(android.R.drawable.ic_media_pause, "Пауза", pi);
+            builder.addAction(android.R.drawable.ic_media_pause, Tr.t("Пауза"), pi);
             builder.setPriority(Notification.PRIORITY_HIGH);
         }
         nm.notify(7800 + kind.hashCode(), builder.build());
-        report("Уведомление «" + kind + "» поставлено.");
+        report(Tr.t("Уведомление «") + kind + Tr.t("» поставлено."));
     }
 
     private static void clipNow(Activity activity) {
+        Tr.attach(activity);
         clip(activity, false);
     }
 
     private static void clipLater(Activity activity) {
+        Tr.attach(activity);
         report("Сверни приложение. Через 4 с запишу и прочитаю буфер. Из недавних не смахивай.");
         HANDLER.postDelayed(() -> clip(activity, true), 4000L);
     }
 
     private static void clip(Activity activity, boolean delayed) {
-        String prefix = delayed ? "Буфер из фона" : "Буфер сейчас";
+        Tr.attach(activity);
+        String prefix = delayed ? Tr.t("Буфер из фона") : Tr.t("Буфер сейчас");
         try {
             ClipboardManager clips = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
             if (clips == null) {
-                report(prefix + ": службы нет.");
+                report(prefix + Tr.t(": службы нет."));
                 return;
             }
             String payload = "TestPermissions " + System.currentTimeMillis();
             clips.setPrimaryClip(ClipData.newPlainText("tp", payload));
             ClipData data = clips.getPrimaryClip();
             CharSequence back = data == null || data.getItemCount() == 0 ? null : data.getItemAt(0).getText();
-            report(prefix + ": записал «" + payload + "», прочитал «" + (back == null ? "пусто" : back) + "».");
+            report(prefix + Tr.t(": записал «") + payload + Tr.t("», прочитал «") + (back == null ? Tr.t("пусто") : back) + "».");
         } catch (Throwable t) {
             report(prefix + ": " + t.getClass().getSimpleName() + (t.getMessage() == null ? "" : " — " + t.getMessage()));
         }
     }
 
     private static void showOverlay(Activity activity) {
+        Tr.attach(activity);
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(activity)) {
             report("Показ поверх других окон не выдан. Открываю страницу.");
             try {
@@ -431,7 +448,7 @@ public final class LiveLab {
         if (wm == null) {
             return;
         }
-        TextView chip = label(activity, "Тяни меня", 15, true, 0xFFFFFFFF);
+        TextView chip = label(activity, Tr.t("Тяни меня"), 15, true, 0xFFFFFFFF);
         chip.setBackgroundColor(0xEE1B3A2A);
         chip.setGravity(Gravity.CENTER);
         chip.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
@@ -478,11 +495,12 @@ public final class LiveLab {
             overlay = chip;
             report("Оверлей висит. Перетащи его. Убрать — соседней кнопкой.");
         } catch (Throwable t) {
-            report("Оверлей не встал: " + t.getClass().getSimpleName() + " — " + t.getMessage());
+            report(Tr.t("Оверлей не встал: ") + t.getClass().getSimpleName() + " — " + t.getMessage());
         }
     }
 
     private static void hideOverlay(Activity activity) {
+        Tr.attach(activity);
         View view = overlay;
         overlay = null;
         if (view == null) {
@@ -500,6 +518,7 @@ public final class LiveLab {
     }
 
     private static void toggleSecure(Activity activity) {
+        Tr.attach(activity);
         int flags = activity.getWindow().getAttributes().flags;
         if ((flags & WindowManager.LayoutParams.FLAG_SECURE) != 0) {
             activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -511,6 +530,7 @@ public final class LiveLab {
     }
 
     private static void writeFile(Activity activity, File file) {
+        Tr.attach(activity);
         try {
             File parent = file.getParentFile();
             if (parent != null && !parent.exists()) {
@@ -520,28 +540,30 @@ public final class LiveLab {
             FileOutputStream outStream = new FileOutputStream(file);
             outStream.write(body.getBytes(StandardCharsets.UTF_8));
             outStream.close();
-            report("Записал " + file.getAbsolutePath() + " (" + body.trim() + ").");
+            report(Tr.t("Записал ") + file.getAbsolutePath() + " (" + body.trim() + ").");
         } catch (Throwable t) {
-            report("Запись " + file.getAbsolutePath() + " не вышла: " + t.getClass().getSimpleName()
+            report(Tr.t("Запись ") + file.getAbsolutePath() + Tr.t(" не вышла: ") + t.getClass().getSimpleName()
                     + (t.getMessage() == null ? "" : " — " + t.getMessage()));
         }
     }
 
     private static void readFile(Activity activity, File file) {
+        Tr.attach(activity);
         try {
             FileInputStream in = new FileInputStream(file);
             byte[] buf = new byte[256];
             int n = in.read(buf);
             in.close();
             String text = n <= 0 ? "" : new String(buf, 0, n, StandardCharsets.UTF_8).trim();
-            report("Прочитал " + file.getAbsolutePath() + ": " + text);
+            report(Tr.t("Прочитал ") + file.getAbsolutePath() + ": " + text);
         } catch (Throwable t) {
-            report("Чтение " + file.getAbsolutePath() + " не вышло: " + t.getClass().getSimpleName()
+            report(Tr.t("Чтение ") + file.getAbsolutePath() + Tr.t(" не вышло: ") + t.getClass().getSimpleName()
                     + (t.getMessage() == null ? "" : " — " + t.getMessage()));
         }
     }
 
     private static void storageStatus(Activity activity) {
+        Tr.attach(activity);
         boolean manager = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager();
         String images = granted(activity, android.Manifest.permission.READ_MEDIA_IMAGES);
         String partial = granted(activity, "android.permission.READ_MEDIA_VISUAL_USER_SELECTED");
@@ -558,13 +580,14 @@ public final class LiveLab {
         } catch (Throwable t) {
             report("MediaStore: " + t.getClass().getSimpleName());
         }
-        report("Все файлы: " + (manager ? "да" : "нет")
-                + ". Фото: " + images
-                + ". Частичный выбор: " + partial
-                + ". Строк MediaStore: " + rows + ".");
+        report(Tr.t("Все файлы: ") + (manager ? Tr.t("да") : Tr.t("нет"))
+                + Tr.t(". Фото: ") + images
+                + Tr.t(". Частичный выбор: ") + partial
+                + Tr.t(". Строк MediaStore: ") + rows + ".");
     }
 
     private static void askPhotos(Activity activity) {
+        Tr.attach(activity);
         if (Build.VERSION.SDK_INT < 34) {
             storageStatus(activity);
             report("Частичный выбор фото есть с Android 14. Сейчас только статус.");
@@ -578,6 +601,7 @@ public final class LiveLab {
     }
 
     private static void armLocation(Activity activity) {
+        Tr.attach(activity);
         if (activity.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
                 && activity.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             pending = "loc";
@@ -601,6 +625,7 @@ public final class LiveLab {
     }
 
     private static void requestLocation(Activity activity) {
+        Tr.attach(activity);
         try {
             LocationManager lm = (LocationManager) activity.getSystemService(Context.LOCATION_SERVICE);
             if (lm == null) {
@@ -617,18 +642,18 @@ public final class LiveLab {
             try {
                 last = lm.getLastKnownLocation(provider);
             } catch (SecurityException se) {
-                report("Геолокация: последнее место закрыто — " + se.getClass().getSimpleName());
+                report(Tr.t("Геолокация: последнее место закрыто — ") + se.getClass().getSimpleName());
             }
             if (last != null) {
-                report("Геолокация, последнее: " + last.getLatitude() + ", " + last.getLongitude()
-                        + " ±" + last.getAccuracy() + " м, провайдер " + provider + ".");
+                report(Tr.t("Геолокация, последнее: ") + last.getLatitude() + ", " + last.getLongitude()
+                        + " ±" + last.getAccuracy() + Tr.t(" м, провайдер ") + provider + ".");
             }
             final String used = provider;
             lm.requestSingleUpdate(provider, new LocationListener() {
                 @Override
                 public void onLocationChanged(Location location) {
-                    report("Геолокация, свежая: " + location.getLatitude() + ", " + location.getLongitude()
-                            + " ±" + location.getAccuracy() + " м (" + used + ").");
+                    report(Tr.t("Геолокация, свежая: ") + location.getLatitude() + ", " + location.getLongitude()
+                            + " ±" + location.getAccuracy() + Tr.t(" м (") + used + ").");
                     try {
                         lm.removeUpdates(this);
                     } catch (Throwable ignored) {
@@ -637,19 +662,20 @@ public final class LiveLab {
 
                 @Override
                 public void onProviderDisabled(String p) {
-                    report("Провайдер выключен: " + p + ".");
+                    report(Tr.t("Провайдер выключен: ") + p + ".");
                 }
             }, Looper.getMainLooper());
             if (last == null) {
-                report("Свежей точки ещё нет, жду провайдер " + provider + ".");
+                report(Tr.t("Свежей точки ещё нет, жду провайдер ") + provider + ".");
             }
         } catch (Throwable t) {
-            report("Геолокация из фона: " + t.getClass().getSimpleName()
+            report(Tr.t("Геолокация из фона: ") + t.getClass().getSimpleName()
                     + (t.getMessage() == null ? "" : " — " + t.getMessage()));
         }
     }
 
     private static void armSensors(Activity activity) {
+        Tr.attach(activity);
         boolean camOk = activity.checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
         boolean micOk = activity.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
         if (!camOk || !micOk) {
@@ -667,6 +693,7 @@ public final class LiveLab {
     }
 
     private static void openMic(Activity activity) {
+        Tr.attach(activity);
         try {
             int rate = 16000;
             int min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
@@ -695,11 +722,12 @@ public final class LiveLab {
                 report("Микрофон закрыт.");
             }, 1500L);
         } catch (Throwable t) {
-            report("Микрофон: " + t.getClass().getSimpleName() + (t.getMessage() == null ? "" : " — " + t.getMessage()));
+            report(Tr.t("Микрофон: ") + t.getClass().getSimpleName() + (t.getMessage() == null ? "" : " — " + t.getMessage()));
         }
     }
 
     private static void openCam(Activity activity) {
+        Tr.attach(activity);
         try {
             CameraManager manager = activity.getSystemService(CameraManager.class);
             if (manager == null) {
@@ -737,29 +765,32 @@ public final class LiveLab {
                 @Override
                 public void onError(CameraDevice device, int error) {
                     device.close();
-                    report("Камера, ошибка " + error + ".");
+                    report(Tr.t("Камера, ошибка ") + error + ".");
                 }
             }, HANDLER);
         } catch (Throwable t) {
-            report("Камера: " + t.getClass().getSimpleName() + (t.getMessage() == null ? "" : " — " + t.getMessage()));
+            report(Tr.t("Камера: ") + t.getClass().getSimpleName() + (t.getMessage() == null ? "" : " — " + t.getMessage()));
         }
     }
 
     private static String granted(Activity activity, String perm) {
+        Tr.attach(activity);
         try {
-            return activity.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED ? "да" : "нет";
+            return activity.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED ? Tr.t("да") : Tr.t("нет");
         } catch (Throwable t) {
-            return "не читается";
+            return Tr.t("не читается");
         }
     }
 
     private static void head(Activity activity, LinearLayout root, String text) {
+        Tr.attach(activity);
         TextView view = label(activity, text, 16, true, 0xFFFFFFFF);
         view.setPadding(0, dp(activity, 12), 0, dp(activity, 2));
         root.addView(view);
     }
 
     private static void pair(Activity activity, LinearLayout root, Button left, Button right) {
+        Tr.attach(activity);
         int h = dp(activity, 52);
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -777,6 +808,7 @@ public final class LiveLab {
     }
 
     private static Button wide(Activity activity, Button button) {
+        Tr.attach(activity);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 52));
         lp.topMargin = dp(activity, 6);
@@ -785,8 +817,9 @@ public final class LiveLab {
     }
 
     private static Button button(Activity activity, String text, View.OnClickListener click) {
+        Tr.attach(activity);
         Button view = new Button(activity);
-        view.setText(text);
+        view.setText(Tr.t(text));
         view.setAllCaps(false);
         view.setTextSize(13);
         view.setGravity(Gravity.CENTER);
@@ -798,8 +831,9 @@ public final class LiveLab {
     }
 
     private static TextView label(Activity activity, String text, int sp, boolean bold, int color) {
+        Tr.attach(activity);
         TextView view = new TextView(activity);
-        view.setText(text);
+        view.setText(Tr.t(text));
         view.setTextSize(sp);
         view.setTextColor(color);
         if (bold) {
@@ -809,6 +843,7 @@ public final class LiveLab {
     }
 
     private static int dp(Activity activity, int value) {
+        Tr.attach(activity);
         return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
 }

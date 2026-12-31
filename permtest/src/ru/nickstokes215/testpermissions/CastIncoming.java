@@ -43,14 +43,15 @@ public final class CastIncoming {
     }
 
     private static void notify(Context context) {
+        Tr.attach(context);
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) {
             return;
         }
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(
-                    CHANNEL, "Входящая трансляция", NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("Имитация входящего запроса на экран");
+                    CHANNEL, Tr.t("Входящая трансляция"), NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription(Tr.t("Имитация входящего запроса на экран"));
             nm.createNotificationChannel(channel);
         }
         Intent open = new Intent(context, ExternalCastRequestActivity.class);
@@ -62,14 +63,14 @@ public final class CastIncoming {
         PendingIntent accept = PendingIntent.getActivity(context, 73, open, flags);
         Notification.Builder builder = new Notification.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_camera)
-                .setContentTitle("Входящий запрос на трансляцию экрана (имитация AnyDesk)")
-                .setContentText("Нажми «Принять», чтобы открыть системный диалог")
+                .setContentTitle(Tr.t("Входящий запрос на трансляцию экрана (имитация AnyDesk)"))
+                .setContentText(Tr.t("Нажми «Принять», чтобы открыть системный диалог"))
                 .setCategory(Notification.CATEGORY_CALL)
                 .setPriority(Notification.PRIORITY_MAX)
                 .setAutoCancel(true)
                 .setContentIntent(accept)
                 .setFullScreenIntent(accept, true)
-                .addAction(0, "Принять", accept);
+                .addAction(0, Tr.t("Принять"), accept);
         nm.notify(73, builder.build());
     }
 }

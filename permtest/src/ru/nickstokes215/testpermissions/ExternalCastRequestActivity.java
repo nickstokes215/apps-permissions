@@ -16,10 +16,11 @@ public final class ExternalCastRequestActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         try {
             MediaProjectionManager manager = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
             if (manager == null) {
-                throw new IllegalStateException("службы трансляции нет");
+                throw new IllegalStateException(Tr.t("службы трансляции нет"));
             }
             startActivityForResult(manager.createScreenCaptureIntent(), 7);
         } catch (Throwable t) {

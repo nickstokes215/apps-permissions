@@ -61,6 +61,7 @@ public final class RootDiag {
     }
 
     public static Report check(Context context) {
+        Tr.attach(context);
         StringBuilder passiveSu = new StringBuilder();
         String launch = null;
         for (int i = 0; i < SU_PATHS.length; i++) {
@@ -71,7 +72,7 @@ public final class RootDiag {
                 if (passiveSu.length() > 0) {
                     passiveSu.append('\n');
                 }
-                passiveSu.append(SU_PATHS[i]).append(exec ? " — исполняемый" : " — виден, запуск не обещан");
+                passiveSu.append(SU_PATHS[i]).append(exec ? Tr.t(" — исполняемый") : Tr.t(" — виден, запуск не обещан"));
                 if (launch == null && exec) {
                     launch = SU_PATHS[i];
                 } else if (launch == null && exists) {
@@ -93,14 +94,14 @@ public final class RootDiag {
                 if (passiveSu.length() > 0) {
                     passiveSu.append('\n');
                 }
-                passiveSu.append(file.getAbsolutePath()).append(file.canExecute() ? " — в PATH, исполняемый" : " — в PATH");
+                passiveSu.append(file.getAbsolutePath()).append(file.canExecute() ? Tr.t(" — в PATH, исполняемый") : Tr.t(" — в PATH"));
                 if (launch == null) {
                     launch = file.getAbsolutePath();
                 }
             }
         }
         if (passiveSu.length() == 0) {
-            passiveSu.append("бинарник su из приложения не виден");
+            passiveSu.append(Tr.t("бинарник su из приложения не виден"));
         }
 
         StringBuilder managers = new StringBuilder();
@@ -121,7 +122,7 @@ public final class RootDiag {
             }
         }
         if (seen == 0) {
-            managers.append("Не обнаружены (или скрыты)");
+            managers.append(Tr.t("Не обнаружены (или скрыты)"));
         }
 
         String props = readProps();
@@ -139,19 +140,19 @@ public final class RootDiag {
         String headline;
         int color;
         if (uid0) {
-            headline = "Root активен • " + providerLine(map) + " • " + run.ms + " мс";
+            headline = Tr.t("Root активен • ") + providerLine(map) + " • " + run.ms + Tr.t(" мс");
             color = GREEN;
         } else if (run.missing) {
-            headline = "Root не найден • бинарник su отсутствует";
+            headline = Tr.t("Root не найден • бинарник su отсутствует");
             color = GRAY;
         } else if (run.timeout) {
-            headline = "Root не получен • таймаут 12 с, менеджер не ответил";
+            headline = Tr.t("Root не получен • таймаут 12 с, менеджер не ответил");
             color = AMBER;
         } else if (run.code != 0) {
-            headline = "Root не получен • отказано менеджером (код " + run.code + ")";
+            headline = Tr.t("Root не получен • отказано менеджером (код ") + run.code + ")";
             color = RED;
         } else {
-            headline = "Root не получен • сессия не дала uid 0 (код " + run.code + ", " + run.ms + " мс)";
+            headline = Tr.t("Root не получен • сессия не дала uid 0 (код ") + run.code + ", " + run.ms + Tr.t(" мс)");
             color = RED;
         }
 
@@ -201,7 +202,7 @@ public final class RootDiag {
         if (blob.contains("supersu") || "daemonsu".equals(parent)) {
             return "SuperSU" + (ver.length() == 0 ? "" : " " + ver);
         }
-        return "другое" + (ver.length() == 0 ? "" : " " + ver);
+        return Tr.t("другое") + (ver.length() == 0 ? "" : " " + ver);
     }
 
     private static String buildBody(LinkedHashMap<String, String> map, ArrayList<String> mods,
@@ -277,22 +278,22 @@ public final class RootDiag {
                 || ("1".equals(text(map, "KSU_DIR")) && !magisk);
         if (ksu) {
             if (text(map, "KSU_MODULE").length() > 0 || ver.contains("lkm")) {
-                return "LKM (загружаемый модуль ядра)";
+                return Tr.t("LKM (загружаемый модуль ядра)");
             }
-            return "GKI (встроен в ядро)";
+            return Tr.t("GKI (встроен в ядро)");
         }
         if (text(map, "APD_VER").length() > 0 || "1".equals(text(map, "AP_DIR")) || text(map, "KPATCH").length() > 0) {
-            return "KernelPatch (патч ядра)";
+            return Tr.t("KernelPatch (патч ядра)");
         }
         if (text(map, "MAGISK_VER").length() > 0 || "1".equals(text(map, "MAGISK_DIR"))) {
-            return "MagiskSU (патч boot/init_boot + magiskd)";
+            return Tr.t("MagiskSU (патч boot/init_boot + magiskd)");
         }
         String raw = text(map, "SU_VER_STR");
         String path = text(map, "SU_PATH");
         if (raw.length() == 0 && path.length() == 0) {
-            return "не определён";
+            return Tr.t("не определён");
         }
-        return "другое, сырая строка «" + empty(raw) + "», путь " + empty(path);
+        return Tr.t("другое, сырая строка «") + empty(raw) + Tr.t("», путь ") + empty(path);
     }
 
     private static String zygisk(LinkedHashMap<String, String> map) {
@@ -307,7 +308,7 @@ public final class RootDiag {
             bits.add("встроенный Magisk Zygisk");
         }
         if (bits.isEmpty()) {
-            return "не найден";
+            return Tr.t("не найден");
         }
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < bits.size(); i++) {
@@ -324,22 +325,22 @@ public final class RootDiag {
             return text(map, "SUSFS_VER");
         }
         if (text(map, "SUSFS_BIN").length() > 0) {
-            return "бинарник есть, версия не прочиталась";
+            return Tr.t("бинарник есть, версия не прочиталась");
         }
         if ("1".equals(text(map, "SUSFS_UNAME")) || "1".equals(text(map, "SUSFS_MOD"))) {
-            return "упоминание в ядре или списке модулей, версии нет";
+            return Tr.t("упоминание в ядре или списке модулей, версии нет");
         }
-        return "не найден";
+        return Tr.t("не найден");
     }
 
     private static String namespace(String self, String init) {
         if (self.length() == 0 || init.length() == 0) {
-            return "не прочитано";
+            return Tr.t("не прочитано");
         }
         if (self.equals(init)) {
-            return "Глобальное (как у init)";
+            return Tr.t("Глобальное (как у init)");
         }
-        return "Изолированное";
+        return Tr.t("Изолированное");
     }
 
     private static SuRun execSu(String bin) {

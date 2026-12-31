@@ -30,7 +30,7 @@ public final class LiveFgService extends Service {
             ensureChannel(name);
             Notification note = new Notification.Builder(this, "tp_fgs_" + name)
                     .setSmallIcon(android.R.drawable.stat_notify_sync)
-                    .setContentTitle("Фоновая служба")
+                    .setContentTitle(Tr.t("Фоновая служба"))
                     .setContentText(name)
                     .setOngoing(true)
                     .build();
@@ -39,7 +39,7 @@ public final class LiveFgService extends Service {
             } else {
                 startForeground(7700, note);
             }
-            LiveLab.report(name + ": служба стартовала без исключения. Тип записан, через 2 с она остановится.");
+            LiveLab.report(name + Tr.t(": служба стартовала без исключения. Тип записан, через 2 с она остановится."));
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 if (Build.VERSION.SDK_INT >= 24) {
                     stopForeground(STOP_FOREGROUND_REMOVE);
@@ -49,7 +49,7 @@ public final class LiveFgService extends Service {
                 stopSelf();
             }, 2000L);
         } catch (Throwable t) {
-            LiveLab.report(name + ": не стартовала: " + t.getClass().getSimpleName()
+            LiveLab.report(name + Tr.t(": не стартовала: ") + t.getClass().getSimpleName()
                     + (t.getMessage() == null ? "" : " — " + t.getMessage()));
             stopSelf();
         }
@@ -74,7 +74,7 @@ public final class LiveFgService extends Service {
         if (nm == null) {
             return;
         }
-        NotificationChannel channel = new NotificationChannel("tp_fgs_" + kind, "Служба " + kind, NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel channel = new NotificationChannel("tp_fgs_" + kind, Tr.t("Служба ") + kind, NotificationManager.IMPORTANCE_LOW);
         channel.setSound(null, null);
         nm.createNotificationChannel(channel);
     }

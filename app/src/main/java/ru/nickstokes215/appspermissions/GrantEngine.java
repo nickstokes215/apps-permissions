@@ -27,6 +27,7 @@ public final class GrantEngine {
     }
 
     public static String key(Context context) {
+        Tr.attach(context);
         String now = TargetStore.get(context, "grant_api_key", "");
         if (now.length() > 0) {
             return now;
@@ -37,6 +38,7 @@ public final class GrantEngine {
     }
 
     public static int user(Context context) {
+        Tr.attach(context);
         try {
             return Integer.parseInt(TargetStore.get(context, "grant_user", "0").trim());
         } catch (Throwable t) {
@@ -45,37 +47,41 @@ public final class GrantEngine {
     }
 
     public static void grantAsync(Context context, String pkg, int user, Line line) {
+        Tr.attach(context);
         new Thread(() -> {
             String out = grant(context, pkg, user);
             if (line != null) {
-                line.onLine(out == null ? "пусто\n" : out);
+                line.onLine(out == null ? Tr.t("пусто\n") : out);
             }
         }, "grant-one").start();
     }
 
     public static String grant(Context context, String pkg, int user) {
+        Tr.attach(context);
         if (!safe(pkg)) {
-            return "плохой пакет";
+            return Tr.t("плохой пакет");
         }
         String out = RootShell.exec(script(pkg, user, false), 90);
         reply(context, "grant " + pkg + " user " + user + "\n" + clip(out));
-        note(context, "Выдано " + pkg, clip(out));
+        note(context, Tr.t("Выдано ") + pkg, clip(out));
         return out;
     }
 
     public static String revoke(Context context, String pkg, int user) {
+        Tr.attach(context);
         if (!safe(pkg)) {
-            return "плохой пакет";
+            return Tr.t("плохой пакет");
         }
         String out = RootShell.exec(script(pkg, user, true), 90);
         reply(context, "revoke " + pkg + " user " + user + "\n" + clip(out));
-        note(context, "Отозвано " + pkg, clip(out));
+        note(context, Tr.t("Отозвано ") + pkg, clip(out));
         return out;
     }
 
     public static String check(Context context, String pkg, int user) {
+        Tr.attach(context);
         if (!safe(pkg)) {
-            return "плохой пакет";
+            return Tr.t("плохой пакет");
         }
         String out = RootShell.exec(checkScript(pkg, user), 25);
         reply(context, "check " + pkg + " user " + user + "\n" + clip(out));
@@ -83,8 +89,9 @@ public final class GrantEngine {
     }
 
     public static String links(Context context, String pkg, int user) {
+        Tr.attach(context);
         if (!safe(pkg)) {
-            return "плохой пакет";
+            return Tr.t("плохой пакет");
         }
         String out = RootShell.exec(linkScript(pkg, user), 25);
         reply(context, "links " + pkg + "\n" + clip(out));
@@ -108,6 +115,7 @@ public final class GrantEngine {
     }
 
     public static void postInstall(Context context, String pkg, int user) {
+        Tr.attach(context);
         if (!safe(pkg)) {
             return;
         }
@@ -129,13 +137,13 @@ public final class GrantEngine {
                 ? new Notification.Builder(context, CHANNEL)
                 : new Notification.Builder(context);
         builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle("Новый пакет")
+                .setContentTitle(Tr.t("Новый пакет"))
                 .setContentText(pkg + " · user " + user)
                 .setStyle(new Notification.BigTextStyle().bigText(
-                        "Установлен " + pkg + ". «Выдать всё» пишет права, не открывая список."))
+                        Tr.t("Установлен ") + pkg + Tr.t(". «Выдать всё» пишет права, не открывая список.")))
                 .setContentIntent(tap)
                 .setAutoCancel(true)
-                .addAction(new Notification.Action.Builder(null, "Выдать всё", go).build());
+                .addAction(new Notification.Action.Builder(null, Tr.t("Выдать всё"), go).build());
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) {
             nm.notify(7000 + Math.abs(pkg.hashCode() % 2000), builder.build());
@@ -143,6 +151,7 @@ public final class GrantEngine {
     }
 
     private static void note(Context context, String title, String body) {
+        Tr.attach(context);
         ensureChannel(context);
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(context, CHANNEL)
@@ -159,6 +168,7 @@ public final class GrantEngine {
     }
 
     private static void ensureChannel(Context context) {
+        Tr.attach(context);
         if (Build.VERSION.SDK_INT < 26) {
             return;
         }
@@ -166,12 +176,13 @@ public final class GrantEngine {
         if (nm == null) {
             return;
         }
-        NotificationChannel channel = new NotificationChannel(CHANNEL, "Выдача", NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription("Новая установка и ответ плитки или макроса");
+        NotificationChannel channel = new NotificationChannel(CHANNEL, Tr.t("Выдача"), NotificationManager.IMPORTANCE_HIGH);
+        channel.setDescription(Tr.t("Новая установка и ответ плитки или макроса"));
         nm.createNotificationChannel(channel);
     }
 
     private static void reply(Context context, String text) {
+        Tr.attach(context);
         String body = clip(text).replace("'", "'\\''");
         RootShell.exec("printf '%s' '" + body + "' > /sdcard/Backup/AppsPermissions.cmd.txt\n"
                 + "settings put global s1p_cmd_out \"$(head -c 180 /sdcard/Backup/AppsPermissions.cmd.txt)\"\nexit 0\n", 10);

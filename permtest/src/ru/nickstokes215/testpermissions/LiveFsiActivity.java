@@ -15,6 +15,7 @@ public final class LiveFsiActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Tr.attach(this);
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
@@ -28,19 +29,19 @@ public final class LiveFsiActivity extends Activity {
         box.setBackgroundColor(0xFF101410);
         box.setPadding(48, 48, 48, 48);
         TextView title = new TextView(this);
-        title.setText("Полноэкранный интент открылся");
+        title.setText(Tr.t("Полноэкранный интент открылся"));
         title.setTextColor(0xFF7DCEA0);
         title.setTextSize(22);
         title.setGravity(Gravity.CENTER);
         box.addView(title);
         TextView body = new TextView(this);
-        body.setText("Экран зажёгся из уведомления. Если вместо этого была только шторка, право USE_FULL_SCREEN_INTENT не выдано или система его урезала.");
+        body.setText(Tr.t("Экран зажёгся из уведомления. Если вместо этого была только шторка, право USE_FULL_SCREEN_INTENT не выдано или система его урезала."));
         body.setTextColor(0xFFB5B5B5);
         body.setTextSize(16);
         body.setPadding(0, 24, 0, 24);
         box.addView(body);
         Button close = new Button(this);
-        close.setText("Закрыть");
+        close.setText(Tr.t("Закрыть"));
         close.setOnClickListener(v -> finish());
         box.addView(close);
         setContentView(box);

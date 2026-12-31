@@ -52,7 +52,7 @@ public final class SmsPdu {
         }
         if (digits) {
             address = number(plus, rest);
-            kind = plus ? "международный" : "национальный";
+            kind = plus ? Tr.t("международный") : Tr.t("национальный");
             shown = plus ? "+" + rest : rest;
         } else {
             letters = true;
@@ -129,7 +129,7 @@ public final class SmsPdu {
         for (int i = 0; i < text.length(); i++) {
             int gsm = gsm(text.charAt(i));
             if (gsm < 0) {
-                throw new IllegalArgumentException("символ вне GSM 7-bit: " + text.charAt(i));
+                throw new IllegalArgumentException(Tr.t("символ вне GSM 7-bit: ") + text.charAt(i));
             }
             septets[i] = (byte) gsm;
         }

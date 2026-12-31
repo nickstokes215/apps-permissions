@@ -80,7 +80,7 @@ public final class ScreenCastService extends Service {
             PENDING_CRIT.clear();
         }
         if (running) {
-            target.onCastStatus("Трансляция активна • кадров: " + frames);
+            target.onCastStatus(Tr.t("Трансляция активна • кадров: ") + frames);
         }
     }
 
@@ -99,7 +99,7 @@ public final class ScreenCastService extends Service {
 
     public static String describe(Throwable t) {
         if (t == null) {
-            return "пустая ошибка";
+            return Tr.t("пустая ошибка");
         }
         String name = t.getClass().getSimpleName();
         String message = t.getMessage();
@@ -113,6 +113,7 @@ public final class ScreenCastService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        Tr.attach(this);
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
             shutdown();
             return START_NOT_STICKY;
@@ -142,7 +143,7 @@ public final class ScreenCastService extends Service {
             MediaProjectionManager manager = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
             projection = manager.getMediaProjection(code, data);
             if (projection == null) {
-                throw new IllegalStateException("getMediaProjection вернул пусто");
+                throw new IllegalStateException(Tr.t("getMediaProjection вернул пусто"));
             }
             callback = new MediaProjection.Callback() {
                 @Override
@@ -177,7 +178,7 @@ public final class ScreenCastService extends Service {
                     if (image != null) {
                         frames++;
                         if (frames == 1 || frames % 10 == 0) {
-                            publish("Трансляция активна • кадров: " + frames);
+                            publish(Tr.t("Трансляция активна • кадров: ") + frames);
                         }
                     }
                 } catch (Throwable t) {
@@ -198,7 +199,7 @@ public final class ScreenCastService extends Service {
                     null,
                     handler);
             running = true;
-            publish("Трансляция активна • кадров: 0");
+            publish(Tr.t("Трансляция активна • кадров: ") + frames);
         } catch (Throwable t) {
             noteError(describe(t), true);
             shutdown();
@@ -229,10 +230,11 @@ public final class ScreenCastService extends Service {
     }
 
     private Notification buildNote() {
+        Tr.attach(this);
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm != null) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL, "Трансляция", NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription("Индикатор тестовой трансляции экрана");
+            NotificationChannel channel = new NotificationChannel(CHANNEL, Tr.t("Трансляция"), NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription(Tr.t("Индикатор тестовой трансляции экрана"));
             nm.createNotificationChannel(channel);
         }
         Intent stop = new Intent(this, ScreenCastService.class);
@@ -244,10 +246,10 @@ public final class ScreenCastService extends Service {
         PendingIntent stopPi = PendingIntent.getService(this, 71, stop, flags);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_camera)
-                .setContentTitle("Тестовая трансляция")
-                .setContentText("Идёт захват кадров")
+                .setContentTitle(Tr.t("Тестовая трансляция"))
+                .setContentText(Tr.t("Идёт захват кадров"))
                 .setOngoing(true)
-                .addAction(0, "Остановить трансляцию", stopPi)
+                .addAction(0, Tr.t("Остановить трансляцию"), stopPi)
                 .build();
     }
 
@@ -266,7 +268,7 @@ public final class ScreenCastService extends Service {
         epoch++;
         running = false;
         freeCapture();
-        publish("Не активна");
+        publish(Tr.t("Не активна"));
         try {
             stopForeground(STOP_FOREGROUND_REMOVE);
         } catch (Throwable ignored) {
