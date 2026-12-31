@@ -395,6 +395,14 @@
         </service>
 
         <receiver
+            android:name=".CanaryReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="ru.nickstokes215.testpermissions.CANARY" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".KeepA11y"
             android:exported="false">
             <intent-filter>

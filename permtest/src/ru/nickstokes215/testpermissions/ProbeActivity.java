@@ -51,7 +51,7 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.25. «Запросить все» идёт по каждому диалогу опасных прав, затем шаги, пульс и тренировки через root. Окно Health Connect не открывается. VPN эта кнопка не открывает.
+ * Версия 1.26. «Запросить все» идёт по каждому диалогу опасных прав, затем шаги, пульс и тренировки через root. Окно Health Connect не открывается. VPN эта кнопка не открывает.
  * Уже включённый VPN этот экран сам не гасит: VpnService.prepare на старте не вызывается.
  * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
@@ -96,8 +96,8 @@ public final class ProbeActivity extends Activity {
         root.addView(title);
         boolean detailed = detailed();
         TextView lead = line(detailed
-                ? "Пакет ru.nickstokes215.testpermissions, версия 1.25. Стенд читает, что система записала этому пакету, и умеет сам пройти диалоги. Зелёное — запись принята и этот экран её увидел. Красное — отказ в том, что пакет просит диалогом, appops или pm grant. Серое «подпись» — право лежит в манифесте, прошивка обычному пакету его не сохраняет. Жёлтое — режим объявлен, экран его не читает. Серое и жёлтое в отказы не входят. ADD_VOICEMAIL синий: это право оператора. «Запросить все» открывает по очереди каждый диалог опасных прав, группа за группой, затем через root пишет шаги, пульс и тренировки. Экран «Требуется обновление» у «Здоровья и спорта» не открывается: пока контроллер в бете, он не принимает сторонний пакет. Экраны спецдоступа и VPN остаются на своих кнопках. Сегмент «Фоновая активность» проверяет службы, будильник, корзину, полный экран, буфер, оверлей и датчики на практике."
-                : "Пакет ru.nickstokes215.testpermissions, версия 1.25. Зелёное — принято. Красное — отказ. Серое — подпись. «Запросить все» идёт по диалогам, потом шаги, пульс и тренировки через root.",
+                ? "Пакет ru.nickstokes215.testpermissions, версия 1.26. Стенд читает, что система записала этому пакету, и умеет сам пройти диалоги. Зелёное — запись принята и этот экран её увидел. Красное — отказ в том, что пакет просит диалогом, appops или pm grant. Серое «подпись» — право лежит в манифесте, прошивка обычному пакету его не сохраняет. Жёлтое — режим объявлен, экран его не читает. Серое и жёлтое в отказы не входят. ADD_VOICEMAIL синий: это право оператора. «Запросить все» открывает по очереди каждый диалог опасных прав, группа за группой, затем через root пишет шаги, пульс и тренировки. Экран «Требуется обновление» у «Здоровья и спорта» не открывается: пока контроллер в бете, он не принимает сторонний пакет. Экраны спецдоступа и VPN остаются на своих кнопках. Сегмент «Фоновая активность» проверяет службы, будильник, корзину, полный экран, буфер, оверлей и датчики на практике."
+                : "Пакет ru.nickstokes215.testpermissions, версия 1.26. Зелёное — принято. Красное — отказ. Серое — подпись. «Запросить все» идёт по диалогам, потом шаги, пульс и тренировки через root.",
                 14, false, 0xFFB5B5B5);
         lead.setPadding(0, dp(8), 0, dp(4));
         root.addView(lead);
@@ -228,7 +228,7 @@ public final class ProbeActivity extends Activity {
     }
 
     private static final String[] SEGMENT_IDS = {
-            "root", "lsp", "calls", "speed", "cast", "notes", "toasts", "shot", "asks", "links", "detail", "live", "install"
+            "root", "lsp", "calls", "speed", "cast", "notes", "toasts", "shot", "asks", "links", "detail", "live", "canary", "install"
     };
 
     private void placeSegments(LinearLayout host, LinearLayout side, boolean detailed) {
@@ -263,6 +263,8 @@ public final class ProbeActivity extends Activity {
                 addDetail(target, detailed);
             } else if ("live".equals(id)) {
                 LiveLab.mount(this, target, detailed);
+            } else if ("canary".equals(id)) {
+                addCanary(target, detailed);
             } else if ("install".equals(id)) {
                 addInstall(target, detailed);
             }
@@ -337,6 +339,7 @@ public final class ProbeActivity extends Activity {
         if ("links".equals(id)) return "Поддерживаемые ссылки";
         if ("detail".equals(id)) return "Детальная проверка";
         if ("live".equals(id)) return "Фоновая активность";
+        if ("canary".equals(id)) return "Стресс-тест";
         if ("install".equals(id)) return "Установка";
         return id;
     }
@@ -1758,7 +1761,7 @@ public final class ProbeActivity extends Activity {
                     conn = (java.net.HttpURLConnection) new java.net.URL(urls[i]).openConnection();
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(20000);
-                    conn.setRequestProperty("User-Agent", "TestPermissions/1.25");
+                    conn.setRequestProperty("User-Agent", "TestPermissions/1.26");
                     java.io.InputStream in = conn.getInputStream();
                     byte[] buf = new byte[16384];
                     long bytes = 0;
@@ -3686,6 +3689,31 @@ public final class ProbeActivity extends Activity {
         } else {
             installLine.setText("Сейчас установщик: " + name + ".");
         }
+    }
+
+    private void addCanary(LinearLayout page, boolean detailed) {
+        LinearLayout root = openSegment("Стресс-тест");
+        String about = detailed
+                ? "Это не флаг в XML. Цикл ставит точный будильник, запоминает pid, через выбранные минуты читает спецвозможности и буфер и поднимает FullScreenIntent. Если OxygenOS заморозила или убила процесс, pid будет другим: будильник поднял новый. Опоздание в секундах видно в отчёте и в шторке. Погаси экран и не открывай стенд, пока не придёт уведомление."
+                : "Точный будильник, спецвозможности, буфер и полный экран после 15–60 минут сна. Потом уведомление.";
+        root.addView(line(about, 14, false, 0xFFB5B5B5));
+        String last = getSharedPreferences("probe", MODE_PRIVATE).getString("canary_report", "");
+        if (last != null && last.length() > 0) {
+            TextView report = line(last, 13, false, 0xFFFFFFFF);
+            report.setTypeface(android.graphics.Typeface.MONOSPACE);
+            report.setTextIsSelectable(true);
+            root.addView(report);
+        }
+        triple(root,
+                requestButton("15 минут", v -> armCanary(15)),
+                requestButton("30 минут", v -> armCanary(30)),
+                requestButton("60 минут", v -> armCanary(60)));
+        mount(page, root);
+    }
+
+    private void armCanary(int minutes) {
+        CanaryReceiver.arm(this, minutes);
+        Toast.makeText(this, "Стресс-тест на " + minutes + " мин. Погаси экран и не открывай стенд.", Toast.LENGTH_LONG).show();
     }
 
     private void addInstall(LinearLayout page, boolean detailed) {

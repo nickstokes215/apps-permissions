@@ -92,6 +92,8 @@ public final class GrantActivity extends Activity {
             {"RUN_IN_BACKGROUND", "android:run_in_background", "-"},
             {"RUN_ANY_IN_BACKGROUND", "android:run_any_in_background", "-"},
             {"ACCESS_RESTRICTED_SETTINGS", "android:access_restricted_settings", "-"},
+            {"READ_CLIPBOARD", "android:read_clipboard", "android.permission.READ_CLIPBOARD"},
+            {"READ_CLIPBOARD_IN_BACKGROUND", "android:read_clipboard_in_background", "android.permission.READ_CLIPBOARD_IN_BACKGROUND"},
             {"RUN_USER_INITIATED_JOBS", "android:run_user_initiated_jobs", "android.permission.RUN_USER_INITIATED_JOBS"},
             {"BACKGROUND_START_ACTIVITY", "BACKGROUND_START_ACTIVITY", "-"},
             {"ACTIVATE_VPN", "android:activate_vpn", "-"},
@@ -550,10 +552,38 @@ public final class GrantActivity extends Activity {
         if (grantBusy) {
             granting = true;
         }
+        if (!"0".equals(TargetStore.get(this, "grant_watch", "1"))) {
+            RootShell.exec("settings put global s1p_watch 1\nexit 0\n", 8);
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 41);
+        }
+        Intent watch = getIntent();
+        if (watch != null && watch.hasExtra("watch_pkg")) {
+            final String pkg = watch.getStringExtra("watch_pkg");
+            final int user = watch.getIntExtra("watch_user", userNow());
+            if (pkg != null && safe(pkg)) {
+                getWindow().getDecorView().post(() -> confirmWatch(pkg, user));
+            }
+        }
         final String pendingDialog = keptDialog;
         if (pendingDialog != null && pendingDialog.length() > 0 && page != null) {
             keptDialog = "";
             page.post(() -> reopenDialog(pendingDialog));
+        }
+    }
+
+    private void confirmWatch(String pkg, int user) {
+        try {
+            new AlertDialog.Builder(this)
+                    .setTitle("Новая установка")
+                    .setMessage("Выдать всё пакету " + pkg + " (user " + user + ")?")
+                    .setPositiveButton("Выдать всё", (d, w) -> GrantEngine.grantAsync(this, pkg, user, line -> appendTerm(line)))
+                    .setNegativeButton("Не надо", null)
+                    .show();
+        } catch (Throwable ignored) {
         }
     }
 
@@ -640,6 +670,7 @@ public final class GrantActivity extends Activity {
         actionCard(box, getString(R.string.windows_diff), getString(R.string.cap_windows_diff), () -> probe(4));
         actionCard(box, getString(R.string.props_button), getString(R.string.cap_props), () -> probe(5));
 
+        addAutomation(box);
         addLook(box);
 
         View testerEdge = new View(this);
@@ -952,8 +983,8 @@ public final class GrantActivity extends Activity {
             out.append("echo \"logcat строк $(wc -l < \"$SNAP/logcat.txt\" 2>/dev/null | tr -d ' ')\"\n");
         }
         out.append("for p in $PKGS; do\n");
-        out.append("  cmd appops get --user 0 \"$p\" > \"$SNAP/$SIDE/appops_$p.txt\" 2>&1\n");
-        out.append("  cmd appops get --user 0 --uid \"$p\" > \"$SNAP/$SIDE/appopsuid_$p.txt\" 2>&1\n");
+        out.append("  cmd appops get --user $U \"$p\" > \"$SNAP/$SIDE/appops_$p.txt\" 2>&1\n");
+        out.append("  cmd appops get --user $U --uid \"$p\" > \"$SNAP/$SIDE/appopsuid_$p.txt\" 2>&1\n");
         out.append("  dumpsys appops 2>/dev/null | awk -v p=\"$p\" 'index($0, \"Package \" p) {on=1} on {print} on && /^Package / && index($0, p)==0 {exit}' | head -c 400000 > \"$SNAP/$SIDE/dumpsys_$p.txt\"\n");
         out.append("  echo \"снял appops $p\"\n");
         out.append("done\n");
@@ -1163,6 +1194,7 @@ public final class GrantActivity extends Activity {
     private String revokeScript(ArrayList<String> pkgs) {
         StringBuilder out = new StringBuilder();
         PackageManager pm = getPackageManager();
+        out.append("U=").append(userNow()).append("\n");
         out.append("set +e\n");
         out.append("echo \"ОТЗЫВ НАЧАЛ\"\n");
         out.append("echo \"id $(id 2>/dev/null)\"\n");
@@ -1226,7 +1258,7 @@ public final class GrantActivity extends Activity {
                     if (!safePerm(perm)) {
                         continue;
                     }
-                    out.append("out=$(pm revoke --user 0 ").append(pkg).append(' ').append(perm).append(" 2>&1) || true\n");
+                    out.append("out=$(pm revoke --user $U ").append(pkg).append(' ').append(perm).append(" 2>&1) || true\n");
                     out.append("if [ -z \"$out\" ]; then echo \"REVOKED ").append(pkg).append(' ').append(perm)
                             .append("\"; nperm=$((nperm+1)); ");
                     out.append("elif echo \"$out\" | grep -q -e 'not a changeable' -e 'not a runtime'; then echo \"NOTE ")
@@ -1236,7 +1268,7 @@ public final class GrantActivity extends Activity {
                 }
             }
             out.append("echo \"+ сброс режимов ").append(pkg).append("\"\n");
-            out.append("cmd appops reset --user 0 ").append(pkg).append(" >/dev/null 2>&1 || true\n");
+            out.append("cmd appops reset --user $U ").append(pkg).append(" >/dev/null 2>&1 || true\n");
             out.append("appops reset ").append(pkg).append(" >/dev/null 2>&1 || true\n");
             out.append("echo \"RESET ").append(pkg).append("\"\n");
             out.append("nreset=$((nreset+1))\n");
@@ -1264,15 +1296,15 @@ public final class GrantActivity extends Activity {
                         continue;
                     }
                     String component = pkg + "/" + receiver.name;
-                    out.append("dpm remove-active-admin --user 0 ").append(component).append(" 2>&1 | head -n 2 || true\n");
+                    out.append("dpm remove-active-admin --user $U ").append(component).append(" 2>&1 | head -n 2 || true\n");
                     out.append("echo \"ADMIN ").append(component).append("\"\n");
                 }
             }
-            out.append("pm set-app-links --user 0 ").append(pkg).append(" ask >/dev/null 2>&1 || true\n");
-            out.append("pm set-app-links-allowed --user 0 --package ").append(pkg).append(" false >/dev/null 2>&1 || true\n");
-            out.append("pm set-app-links-user-selection --user 0 --package ").append(pkg).append(" false all >/dev/null 2>&1 || true\n");
+            out.append("pm set-app-links --user $U ").append(pkg).append(" ask >/dev/null 2>&1 || true\n");
+            out.append("pm set-app-links-allowed --user $U --package ").append(pkg).append(" false >/dev/null 2>&1 || true\n");
+            out.append("pm set-app-links-user-selection --user $U --package ").append(pkg).append(" false all >/dev/null 2>&1 || true\n");
             out.append("echo \"LINKS ").append(pkg).append(" спрашивать\"\n");
-            out.append("uid=$(cmd package list packages -U --user 0 ").append(pkg)
+            out.append("uid=$(cmd package list packages -U --user $U ").append(pkg)
                     .append(" | sed -n 's/.*uid://p' | tr -d '[:space:]')\n");
             out.append("if [ -n \"$uid\" ]; then cmd netpolicy remove restrict-background-whitelist \"$uid\" >/dev/null 2>&1 || true; echo \"TRAFFIC ").append(pkg).append(" снят\"; fi\n");
             out.append("content call --uri content://com.oplus.safecenter.provider.permission --method setStartupState --extra pkg:s:")
@@ -1281,7 +1313,7 @@ public final class GrantActivity extends Activity {
                     .append(pkg).append(" --extra state:i:0 >/dev/null 2>&1 || true\n");
             out.append("content call --uri content://com.oplus.safecenter.provider.permission --method setLockScreenState --extra pkg:s:")
                     .append(pkg).append(" --extra state:i:0 >/dev/null 2>&1 || true\n");
-            out.append("pm revoke --user 0 ").append(pkg).append(" android.permission.ACCESS_NOTIFICATION_POLICY >/dev/null 2>&1 || true\n");
+            out.append("pm revoke --user $U ").append(pkg).append(" android.permission.ACCESS_NOTIFICATION_POLICY >/dev/null 2>&1 || true\n");
             out.append("echo \"DATA ").append(pkg).append(" не стирал\"\n");
         }
         out.append("if [ \"$oplusreload\" = 1 ]; then am force-stop com.oplus.battery >/dev/null 2>&1 || true; echo \"OXYGEN процессы батареи перезапущены\"; fi\n");
@@ -1457,6 +1489,7 @@ public final class GrantActivity extends Activity {
 
     private String script(boolean battery, ArrayList<String> pkgs) {
         StringBuilder out = new StringBuilder();
+        out.append("U=").append(userNow()).append("\n");
         out.append("ok=0\nbad=0\nsysdead=0\nseq=0\n");
         out.append("echo \"id $(id 2>/dev/null)\"\n");
         out.append("echo \"ctx $(id -Z 2>/dev/null || true)\"\n");
@@ -1472,8 +1505,8 @@ public final class GrantActivity extends Activity {
                 .append(" ссылки:").append(on("opt_links") ? "да" : "нет")
                 .append("\"\n");
         out.append("hitone() {\n");
-        out.append("  got=$(cmd appops get --user 0 \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
-        out.append("  ugot=$(cmd appops get --user 0 --uid \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
+        out.append("  got=$(cmd appops get --user $U \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
+        out.append("  ugot=$(cmd appops get --user $U --uid \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
         out.append("  case \"$ugot\" in *\"Uid mode: $2: allow\"*|*\"Uid mode:$2: allow\"*|*\"Uid mode: $2:allow\"*) return 0;; esac\n");
         out.append("  case \"$got\" in *\"Uid mode: $2: allow\"*|*\"Uid mode:$2: allow\"*) return 0;; esac\n");
         out.append("  stripped=$(printf '%s' \"$got $ugot\" | sed \"s/[Dd]efault mode: *$2: *[A-Za-z]*//g\")\n");
@@ -1533,29 +1566,29 @@ public final class GrantActivity extends Activity {
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
         out.append("  if [ \"$4\" != \"-\" ]; then ask GRANT \"$1\" \"$4\"; fi\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
-        out.append("  runtry cmd appops set --user 0 \"$1\" \"$2\" allow\n");
+        out.append("  runtry cmd appops set --user $U \"$1\" \"$2\" allow\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
-        out.append("  runtry cmd appops set --user 0 --uid \"$1\" \"$2\" allow\n");
+        out.append("  runtry cmd appops set --user $U --uid \"$1\" \"$2\" allow\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
-        out.append("  runtry cmd appops set --user 0 \"$1\" \"$3\" allow\n");
-        out.append("  runtry cmd appops set --user 0 --uid \"$1\" \"$3\" allow\n");
+        out.append("  runtry cmd appops set --user $U \"$1\" \"$3\" allow\n");
+        out.append("  runtry cmd appops set --user $U --uid \"$1\" \"$3\" allow\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
         out.append("  runtry appops set \"$1\" \"$2\" allow\n");
         out.append("  runtry appops set --uid \"$1\" \"$2\" allow\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
-        out.append("  runtry su 1000 -c \"cmd appops set --user 0 --uid $1 $2 allow\"\n");
-        out.append("  runtry su 1000 -c \"cmd appops set --user 0 $1 $3 allow\"\n");
+        out.append("  runtry su 1000 -c \"cmd appops set --user $U --uid $1 $2 allow\"\n");
+        out.append("  runtry su 1000 -c \"cmd appops set --user $U $1 $3 allow\"\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
         out.append("  runtry appops set \"$1\" \"$3\" allow\n");
         out.append("  runtry appops set --uid \"$1\" \"$3\" allow\n");
         out.append("  runtry su 1000 -c \"appops set --uid $1 $2 allow\"\n");
-        out.append("  runtry su 1000 -c \"cmd appops set --user 0 --uid $1 $3 allow\"\n");
+        out.append("  runtry su 1000 -c \"cmd appops set --user $U --uid $1 $3 allow\"\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
-        out.append("  if [ \"$4\" != \"-\" ]; then runtry pm grant --user 0 \"$1\" \"$4\"; fi\n");
+        out.append("  if [ \"$4\" != \"-\" ]; then runtry pm grant --user $U \"$1\" \"$4\"; fi\n");
         out.append("  if hit \"$1\" \"$2\" \"$3\"; then echo \"OK $1 $2\"; ok=$((ok+1)); return; fi\n");
         out.append("  case \"$out\" in *\"not a changeable\"*) echo \"SKIP $1 $2 pm grant этот тип не меняет. Это не камера и не микрофон. На чистом Android хватает appops. На OxygenOS своя страница часто этот режим не читает, галочка остаётся пустой.\"; return;; esac\n");
-        out.append("  left=$(cmd appops get --user 0 \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
-        out.append("  uleft=$(cmd appops get --user 0 --uid \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
+        out.append("  left=$(cmd appops get --user $U \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
+        out.append("  uleft=$(cmd appops get --user $U --uid \"$1\" \"$2\" 2>&1 | tr '\\n' ' ')\n");
         out.append("  echo \"FAIL $1 $2 режим не allow. $left | uid $uleft\"\n");
         out.append("  if [ \"$4\" != \"-\" ]; then\n");
         out.append("    case \" $req \" in *\" $4 \"*) echo \"WHY $1 $2 право в манифесте есть, запись не закрепилась.\";; *) echo \"WHY $1 $2 в манифесте приложения этого права нет. Пункта в Настройках не будет.\";; esac\n");
@@ -1607,7 +1640,7 @@ public final class GrantActivity extends Activity {
                     if (!safePerm(perm) || !grantThis(perm)) {
                         continue;
                     }
-                    out.append("out=$(pm grant --user 0 ").append(pkg).append(' ').append(perm)
+                    out.append("out=$(pm grant --user $U ").append(pkg).append(' ').append(perm)
                             .append(" 2>&1) || true\n");
                     out.append("if [ -z \"$out\" ]; then echo \"OK pm ").append(pkg).append(' ').append(perm).append("\"; ");
                     out.append("elif echo \"$out\" | grep -q 'not a changeable'; then echo \"NOTE ").append(pkg).append(' ')
@@ -1723,24 +1756,25 @@ public final class GrantActivity extends Activity {
                     }
                     String component = pkg + "/" + receiver.name;
                     out.append("echo \"+ админ ").append(component).append("\"\n");
-                    out.append("runtry dpm set-active-admin --user 0 ").append(component).append("\n");
+                    out.append("runtry dpm set-active-admin --user $U ").append(component).append("\n");
                 }
             }
             if (on("opt_links")) {
                 out.append("echo \"+ ссылки ").append(pkg).append("\"\n");
-                out.append("runtry pm set-app-links --user 0 ").append(pkg).append(" always\n");
-                out.append("runtry pm set-app-links-allowed --user 0 --package ").append(pkg).append(" true\n");
-                out.append("runtry pm set-app-links-user-selection --user 0 --package ").append(pkg).append(" true all\n");
-                out.append("pm get-app-links --user 0 ").append(pkg).append(" 2>&1 | head -n 20\n");
+                out.append("runtry pm set-app-links --user $U ").append(pkg).append(" always\n");
+                out.append("runtry pm set-app-links-allowed --user $U --package ").append(pkg).append(" true\n");
+                out.append("runtry pm set-app-links-user-selection --user $U --package ").append(pkg).append(" true all\n");
+                out.append("pm get-app-links --user $U ").append(pkg).append(" 2>&1 | head -n 20\n");
+                out.append("runtry pm verify-app-links --re-verify ").append(pkg).append("\n");
             }
             if (on("opt_listener")) {
                 out.append("echo \"+ спецдоступ ").append(pkg).append("\"\n");
                 out.append("runtry cmd notification allow_dnd ").append(pkg).append("\n");
-                out.append("runtry pm grant --user 0 ").append(pkg)
+                out.append("runtry pm grant --user $U ").append(pkg)
                         .append(" android.permission.ACCESS_NOTIFICATION_POLICY\n");
             }
             if (on("opt_special")) {
-                out.append("uid=$(cmd package list packages -U --user 0 ").append(pkg)
+                out.append("uid=$(cmd package list packages -U --user $U ").append(pkg)
                         .append(" | sed -n 's/.*uid://p' | tr -d '[:space:]')\n");
                 out.append("if [ -n \"$uid\" ]; then echo \"+ безлимит трафика uid $uid\"; ");
                 out.append("runtry cmd netpolicy add restrict-background-whitelist \"$uid\"; fi\n");
@@ -1755,16 +1789,16 @@ public final class GrantActivity extends Activity {
             }
             if (on("opt_idle")) {
                 out.append("echo \"+ простой ").append(pkg).append(" снять галочку\"\n");
-                out.append("runtry cmd appops set --user 0 ").append(pkg)
+                out.append("runtry cmd appops set --user $U ").append(pkg)
                         .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
-                out.append("runtry cmd appops set --user 0 --uid ").append(pkg)
+                out.append("runtry cmd appops set --user $U --uid ").append(pkg)
                         .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
                 out.append("runtry appops set ").append(pkg)
                         .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
                 out.append("runtry appops set --uid ").append(pkg)
                         .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
-                out.append("runtry cmd app_hibernation set-state --user 0 ").append(pkg).append(" false\n");
-                out.append("idle=$(cmd appops get --user 0 ").append(pkg)
+                out.append("runtry cmd app_hibernation set-state --user $U ").append(pkg).append(" false\n");
+                out.append("idle=$(cmd appops get --user $U ").append(pkg)
                         .append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED 2>&1 | tr '\\n' ' ')\n");
                 out.append("echo \"CHECK простой ").append(pkg).append(" $idle\"\n");
             }
@@ -1773,15 +1807,15 @@ public final class GrantActivity extends Activity {
                 out.append("if [ ! -d /data/oplus/os/battery ] && [ ! -d /data/oplus/os/bpm ]; then echo \"NOTE AOSP/другая прошивка: каталогов Oxygen нет. Энергосбережение только через deviceidle whitelist и appops. Существующая логика Oxygen не трогается.\"; fi\n");
                 out.append("runtry dumpsys deviceidle whitelist +").append(pkg).append("\n");
                 out.append("runtry cmd deviceidle whitelist +").append(pkg).append("\n");
-                out.append("runtry cmd appops set --user 0 ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow\n");
-                out.append("runtry cmd appops set --user 0 --uid ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow\n");
-                out.append("runtry cmd appops set --user 0 ").append(pkg).append(" RUN_IN_BACKGROUND allow\n");
-                out.append("bucket=$(am get-standby-bucket --user 0 ").append(pkg).append(" 2>&1 | tr -d '[:space:]')\n");
+                out.append("runtry cmd appops set --user $U ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow\n");
+                out.append("runtry cmd appops set --user $U --uid ").append(pkg).append(" RUN_ANY_IN_BACKGROUND allow\n");
+                out.append("runtry cmd appops set --user $U ").append(pkg).append(" RUN_IN_BACKGROUND allow\n");
+                out.append("bucket=$(am get-standby-bucket --user $U ").append(pkg).append(" 2>&1 | tr -d '[:space:]')\n");
                 out.append("echo \"CHECK bucket ").append(pkg).append(" $bucket\"\n");
                 out.append("wl=$(dumpsys deviceidle whitelist 2>/dev/null)\n");
                 out.append("case \"$wl\" in *").append(pkg).append("*) echo \"CHECK whitelist ").append(pkg)
                         .append(" да\";; *) echo \"CHECK whitelist ").append(pkg).append(" нет\";; esac\n");
-                out.append("bg=$(cmd appops get --user 0 ").append(pkg).append(" RUN_ANY_IN_BACKGROUND 2>&1 | tr '\\n' ' ')\n");
+                out.append("bg=$(cmd appops get --user $U ").append(pkg).append(" RUN_ANY_IN_BACKGROUND 2>&1 | tr '\\n' ' ')\n");
                 out.append("echo \"CHECK фон ").append(pkg).append(" $bg\"\n");
                 out.append("case \"$wl\" in *").append(pkg).append("*) echo \"BATTERY ").append(pkg)
                         .append(" whitelist\";; *) echo \"FAIL battery ").append(pkg).append(" нет в белом списке\";; esac\n");
@@ -1803,20 +1837,20 @@ public final class GrantActivity extends Activity {
                 out.append("echo \"OXYGEN число 9 ставлю только если пакета в power_consum_opt_status ещё нет. Чужое число не меняю.\"\n");
             }
             out.append("echo \"+ android15 ").append(pkg).append("\"\n");
-            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
-            out.append("runtry cmd app_hibernation set-state --user 0 ").append(pkg).append(" false\n");
-            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" PROJECT_MEDIA allow\n");
-            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" ACCESS_RESTRICTED_SETTINGS allow\n");
-            out.append("runtry pm grant --user 0 ").append(pkg).append(" android.permission.USE_FULL_SCREEN_INTENT\n");
-            out.append("runtry pm grant --user 0 ").append(pkg).append(" android.permission.TURN_SCREEN_ON\n");
-            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" USE_FULL_SCREEN_INTENT allow\n");
-            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" TURN_SCREEN_ON allow\n");
-            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" SCHEDULE_EXACT_ALARM allow\n");
-            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" MANAGE_MEDIA allow\n");
-            out.append("runtry cmd appops set --user 0 ").append(pkg).append(" PICTURE_IN_PICTURE allow\n");
-            out.append("runtry pm set-app-links --user 0 ").append(pkg).append(" always\n");
-            out.append("runtry pm set-app-links-allowed --user 0 --package ").append(pkg).append(" true\n");
-            out.append("uid15=$(cmd package list packages -U --user 0 ").append(pkg)
+            out.append("runtry cmd appops set --user $U ").append(pkg).append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
+            out.append("runtry cmd app_hibernation set-state --user $U ").append(pkg).append(" false\n");
+            out.append("runtry cmd appops set --user $U ").append(pkg).append(" PROJECT_MEDIA allow\n");
+            out.append("runtry cmd appops set --user $U ").append(pkg).append(" ACCESS_RESTRICTED_SETTINGS allow\n");
+            out.append("runtry pm grant --user $U ").append(pkg).append(" android.permission.USE_FULL_SCREEN_INTENT\n");
+            out.append("runtry pm grant --user $U ").append(pkg).append(" android.permission.TURN_SCREEN_ON\n");
+            out.append("runtry cmd appops set --user $U ").append(pkg).append(" USE_FULL_SCREEN_INTENT allow\n");
+            out.append("runtry cmd appops set --user $U ").append(pkg).append(" TURN_SCREEN_ON allow\n");
+            out.append("runtry cmd appops set --user $U ").append(pkg).append(" SCHEDULE_EXACT_ALARM allow\n");
+            out.append("runtry cmd appops set --user $U ").append(pkg).append(" MANAGE_MEDIA allow\n");
+            out.append("runtry cmd appops set --user $U ").append(pkg).append(" PICTURE_IN_PICTURE allow\n");
+            out.append("runtry pm set-app-links --user $U ").append(pkg).append(" always\n");
+            out.append("runtry pm set-app-links-allowed --user $U --package ").append(pkg).append(" true\n");
+            out.append("uid15=$(cmd package list packages -U --user $U ").append(pkg)
                     .append(" | sed -n 's/.*uid://p' | tr -d '[:space:]')\n");
             out.append("if [ -n \"$uid15\" ]; then runtry cmd netpolicy add restrict-background-whitelist \"$uid15\"; fi\n");
             out.append("runtry content call --uri content://com.oplus.safecenter.provider.permission --method setStartupState --extra pkg:s:")
@@ -1826,8 +1860,19 @@ public final class GrantActivity extends Activity {
             out.append("runtry content call --uri content://com.oplus.safecenter.provider.permission --method setLockScreenState --extra pkg:s:")
                     .append(pkg).append(" --extra state:i:1\n");
             out.append("echo \"CHECK android15 ").append(pkg)
-                    .append(" $(cmd appops get --user 0 ").append(pkg)
+                    .append(" $(cmd appops get --user $U ").append(pkg)
                     .append(" PROJECT_MEDIA 2>&1 | tr '\\n' ' ')\"\n");
+            out.append("echo \"+ Hans / freezer ").append(pkg).append("\"\n");
+            out.append("runtry content call --uri content://com.oplus.safecenter.provider.permission --method setHansState --extra pkg:s:")
+                    .append(pkg).append(" --extra state:i:0\n");
+            out.append("runtry content call --uri content://com.oplus.athena.provider --method addWhiteList --extra pkg:s:")
+                    .append(pkg).append("\n");
+            out.append("runtry cmd appops set --user $U ").append(pkg).append(" READ_CLIPBOARD allow\n");
+            out.append("runtry cmd appops set --user $U ").append(pkg).append(" READ_CLIPBOARD_IN_BACKGROUND allow\n");
+            out.append("runtry pm grant --user $U ").append(pkg).append(" android.permission.READ_MEDIA_IMAGES\n");
+            out.append("runtry pm grant --user $U ").append(pkg).append(" android.permission.READ_MEDIA_VIDEO\n");
+            out.append("runtry pm grant --user $U ").append(pkg).append(" android.permission.POST_NOTIFICATIONS\n");
+            out.append("echo \"NOTE Hans: если службы нет, строка откажет. Заморозка ещё пишется в bpm.xml и fixedRecord.xml выше. Буфер и полная галерея ставятся, только если пакет их объявил.\"\n");
             out.append("echo \"NOTE автозапуск и экран блокировки Oxygen идут через службу safecenter. Если службы нет, в логе будет отказ этой строки, appops при этом уже выставлены.\"\n");
         }
         if (battery) {
@@ -2114,6 +2159,84 @@ public final class GrantActivity extends Activity {
     }
 
     /** Тема и язык. Стоит после диагностики и перед блоком «О приложении». */
+    /** Плитка, слежение за установкой, пользователь и строка для макроса. */
+    private void addAutomation(LinearLayout box) {
+        View edge = new View(this);
+        edge.setBackgroundColor(Look.line);
+        LinearLayout.LayoutParams edgeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        edgeLp.topMargin = dp(16);
+        edgeLp.bottomMargin = dp(8);
+        box.addView(edge, edgeLp);
+        TextView title = text("Автоматизация", 16, true, Look.text);
+        title.setGravity(android.view.Gravity.CENTER);
+        box.addView(title);
+        TextView hint = text("Плитка выдаёт пакет на переднем плане. После установки нового APK в шторке кнопка «Выдать всё», если модуль сидит в android и шторка разрешена. Строка ниже — для ADB, Termux, MacroDroid и Tasker.", 12, false, Look.muted);
+        hint.setPadding(0, dp(4), 0, dp(6));
+        box.addView(hint);
+        String user = TargetStore.get(this, "grant_user", "0");
+        LinearLayout users = new LinearLayout(this);
+        users.setOrientation(LinearLayout.HORIZONTAL);
+        String[] ids = {"0", "999", "10"};
+        String[] labels = {"Основной 0", "Клон 999", "Рабочий 10"};
+        for (int i = 0; i < ids.length; i++) {
+            final String id = ids[i];
+            Button choice = id.equals(user) ? button(labels[i]) : quiet(labels[i]);
+            choice.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+            choice.setOnClickListener(v -> {
+                TargetStore.put(this, "grant_user", id);
+                reopen();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.leftMargin = dp(6);
+            users.addView(choice, lp);
+        }
+        box.addView(users);
+        Switch watch = toggle("Следить за новыми установками", !"0".equals(TargetStore.get(this, "grant_watch", "1")));
+        watch.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "grant_watch", checked ? "1" : "0");
+            RootShell.exec("settings put global s1p_watch " + (checked ? "1" : "0") + "\nexit 0\n", 8);
+        });
+        box.addView(watch);
+        String key = GrantEngine.key(this);
+        TextView keyLine = text("Ключ макроса: " + key, 13, false, Look.text);
+        keyLine.setTextIsSelectable(true);
+        keyLine.setPadding(0, dp(4), 0, dp(4));
+        box.addView(keyLine);
+        TextView cmd = text("am broadcast -a ru.nickstokes215.appspermissions.CMD -n ru.nickstokes215.appspermissions/.CommandReceiver --es cmd grant --es pkg ПАКЕТ --ei user " + user + " --es key " + key + "\nsettings get global s1p_cmd_out", 12, false, Look.body);
+        cmd.setTypeface(android.graphics.Typeface.MONOSPACE);
+        cmd.setTextIsSelectable(true);
+        box.addView(cmd);
+        TextView cmds = text("cmd: grant, revoke, check, links. Из shell и root ключ не обязателен. user 0 — основной, 999 — клон OxygenOS, 10 — частый рабочий.", 12, false, Look.muted);
+        cmds.setPadding(0, dp(4), 0, dp(6));
+        box.addView(cmds);
+        Button tile = quiet("Добавить плитку «Выдать текущему»");
+        tile.setOnClickListener(v -> askTile());
+        box.addView(tile);
+    }
+
+    private void askTile() {
+        if (android.os.Build.VERSION.SDK_INT < 33) {
+            Toast.makeText(this, "Плитку добавь вручную: шторка, карандаш, «Выдать текущему»", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            android.app.StatusBarManager bars = getSystemService(android.app.StatusBarManager.class);
+            if (bars == null) {
+                Toast.makeText(this, "Шторка недоступна", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            bars.requestAddTileService(
+                    new android.content.ComponentName(this, GrantTile.class),
+                    "Выдать текущему",
+                    android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_add),
+                    getMainExecutor(),
+                    result -> Toast.makeText(this, result == 2 ? "Плитка уже есть" : "Запрос плитки отправлен", Toast.LENGTH_SHORT).show());
+        } catch (Throwable t) {
+            Toast.makeText(this, "Плитка: " + t.getClass().getSimpleName(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void addLook(LinearLayout box) {
         View edge = new View(this);
         edge.setBackgroundColor(Look.line);
@@ -2390,6 +2513,14 @@ public final class GrantActivity extends Activity {
             return on("opt_vpn");
         }
         return on("opt_special");
+    }
+
+    private int userNow() {
+        try {
+            return Integer.parseInt(TargetStore.get(this, "grant_user", "0").trim());
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     private TextView githubLine() {

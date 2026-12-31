@@ -67,6 +67,7 @@ public final class GrantBridge {
                     });
             XposedBridge.log((String) "AppsPermissions: запись прав слушает");
             restore(context);
+            watchInstalls(context);
         } catch (Throwable t) {
             XposedBridge.log((String) ("AppsPermissions: запись прав: " + t));
         }
@@ -211,7 +212,10 @@ public final class GrantBridge {
             "android:interact_across_profiles",
             "android:system_exempt_from_activity_bg_start_restriction",
             "android:run_in_background",
-            "android:run_any_in_background"
+            "android:run_any_in_background",
+            "android:access_restricted_settings",
+            "android:post_notifications",
+            "android:read_clipboard"
     };
 
     private static void remember(Context context, String pkg) {
@@ -695,5 +699,53 @@ public final class GrantBridge {
         } catch (Throwable ignored) {
         }
         return null;
+    }
+
+    private static boolean watching;
+
+    /** Новая установка: шторка с «Выдать всё». Сам экран не открывается. */
+    private static void watchInstalls(Context context) {
+        if (watching) {
+            return;
+        }
+        watching = true;
+        try {
+            android.content.IntentFilter filter = new android.content.IntentFilter();
+            filter.addAction(android.content.Intent.ACTION_PACKAGE_ADDED);
+            filter.addDataScheme("package");
+            context.registerReceiver(new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(Context ctx, android.content.Intent intent) {
+                    try {
+                        if (intent == null || intent.getData() == null) {
+                            return;
+                        }
+                        if (intent.getBooleanExtra(android.content.Intent.EXTRA_REPLACING, false)) {
+                            return;
+                        }
+                        String flag = Settings.Global.getString(ctx.getContentResolver(), "s1p_watch");
+                        if ("0".equals(flag)) {
+                            return;
+                        }
+                        String pkg = intent.getData().getSchemeSpecificPart();
+                        if (pkg == null || "android".equals(pkg)
+                                || "ru.nickstokes215.appspermissions".equals(pkg)) {
+                            return;
+                        }
+                        int uid = intent.getIntExtra(android.content.Intent.EXTRA_UID, 0);
+                        int user = uid >= 100000 ? uid / 100000 : 0;
+                        Context app = ctx.createPackageContext(
+                                "ru.nickstokes215.appspermissions", Context.CONTEXT_IGNORE_SECURITY);
+                        GrantEngine.postInstall(app, pkg, user);
+                        XposedBridge.log((String) ("AppsPermissions: установка " + pkg + " user " + user));
+                    } catch (Throwable t) {
+                        XposedBridge.log((String) ("AppsPermissions: установка не дошла: " + t));
+                    }
+                }
+            }, filter);
+            XposedBridge.log((String) "AppsPermissions: следит за установками");
+        } catch (Throwable t) {
+            XposedBridge.log((String) ("AppsPermissions: слежение не встало: " + t));
+        }
     }
 }
