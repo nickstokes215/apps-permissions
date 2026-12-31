@@ -712,15 +712,19 @@ public final class GrantBridge {
         try {
             android.content.IntentFilter filter = new android.content.IntentFilter();
             filter.addAction(android.content.Intent.ACTION_PACKAGE_ADDED);
+            filter.addAction(android.content.Intent.ACTION_PACKAGE_REPLACED);
             filter.addDataScheme("package");
             context.registerReceiver(new android.content.BroadcastReceiver() {
                 @Override
                 public void onReceive(Context ctx, android.content.Intent intent) {
                     try {
-                        if (intent == null || intent.getData() == null) {
+                        if (intent == null || intent.getData() == null || intent.getAction() == null) {
                             return;
                         }
-                        if (intent.getBooleanExtra(android.content.Intent.EXTRA_REPLACING, false)) {
+                        // Обновление шлёт PACKAGE_ADDED с EXTRA_REPLACING и следом PACKAGE_REPLACED.
+                        // Берём одно событие, иначе права применятся дважды.
+                        if (android.content.Intent.ACTION_PACKAGE_ADDED.equals(intent.getAction())
+                                && intent.getBooleanExtra(android.content.Intent.EXTRA_REPLACING, false)) {
                             return;
                         }
                         String flag = Settings.Global.getString(ctx.getContentResolver(), "s1p_watch");
@@ -736,8 +740,14 @@ public final class GrantBridge {
                         int user = uid >= 100000 ? uid / 100000 : 0;
                         Context app = ctx.createPackageContext(
                                 "ru.nickstokes215.appspermissions", Context.CONTEXT_IGNORE_SECURITY);
-                        GrantEngine.postInstall(app, pkg, user);
-                        XposedBridge.log((String) ("AppsPermissions: установка " + pkg + " user " + user));
+                        boolean known = GrantEngine.listed(app, pkg);
+                        if (known) {
+                            new Thread(() -> GrantEngine.grant(app, pkg, user), "auto-grant").start();
+                        } else {
+                            GrantEngine.postInstall(app, pkg, user);
+                        }
+                        XposedBridge.log((String) ("AppsPermissions: "
+                                + (known ? "тихо " : "шторка ") + pkg + " user " + user));
                     } catch (Throwable t) {
                         XposedBridge.log((String) ("AppsPermissions: установка не дошла: " + t));
                     }

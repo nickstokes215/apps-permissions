@@ -90,7 +90,12 @@ public final class LiveLab {
         pair(activity, root,
                 button(activity, "specialUse", v -> startFg(activity, "specialUse")),
                 button(activity, "dataSync", v -> startFg(activity, "dataSync")));
-        root.addView(wide(activity, button(activity, "connectedDevice", v -> startFg(activity, "connectedDevice"))));
+        pair(activity, root,
+                button(activity, "connectedDevice", v -> startFg(activity, "connectedDevice")),
+                button(activity, activity.getString(R.string.bench_loc), v -> startFg(activity, "location")));
+        pair(activity, root,
+                button(activity, activity.getString(R.string.bench_mic), v -> startFg(activity, "microphone")),
+                button(activity, activity.getString(R.string.bench_cam), v -> startFg(activity, "camera")));
 
         head(activity, root, Tr.t("Будильник и ограничения"));
         pair(activity, root,
@@ -135,6 +140,24 @@ public final class LiveLab {
         pair(activity, root,
                 button(activity, Tr.t("Геолокация через 10 с"), v -> armLocation(activity)),
                 button(activity, Tr.t("Камера и микрофон"), v -> armSensors(activity)));
+
+        head(activity, root, activity.getString(R.string.bench_head));
+        pair(activity, root,
+                button(activity, activity.getString(R.string.bench_ping1), v -> Bench.start(activity, 1)),
+                button(activity, activity.getString(R.string.bench_ping5), v -> Bench.start(activity, 5)));
+        pair(activity, root,
+                button(activity, activity.getString(R.string.bench_stop), v -> Bench.stop(activity)),
+                button(activity, activity.getString(R.string.bench_log), v -> report(Bench.readLog())));
+        pair(activity, root,
+                button(activity, activity.getString(R.string.bench_bal), v -> Bench.armBal(activity)),
+                button(activity, activity.getString(R.string.bench_fsi), v -> Bench.armFsi(activity)));
+        pair(activity, root,
+                button(activity, activity.getString(R.string.bench_matrix), v -> Bench.matrix(activity)),
+                button(activity, activity.getString(R.string.bench_photos), v -> Bench.photos(activity)));
+        pair(activity, root,
+                button(activity, activity.getString(R.string.bench_snap), v -> Bench.snapshot(activity)),
+                button(activity, activity.getString(R.string.bench_diff), v -> Bench.showDiff(activity)));
+        root.addView(wide(activity, button(activity, activity.getString(R.string.bench_side), v -> Bench.sideload(activity))));
 
         page.addView(root, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

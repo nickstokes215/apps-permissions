@@ -57,6 +57,15 @@ public final class LiveFgService extends Service {
     }
 
     private int typeOf(String kind) {
+        if ("location".equals(kind)) {
+            return ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
+        }
+        if ("microphone".equals(kind)) {
+            return ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+        }
+        if ("camera".equals(kind)) {
+            return ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
+        }
         if ("connectedDevice".equals(kind)) {
             return ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
         }

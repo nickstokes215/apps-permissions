@@ -11,13 +11,13 @@ public final class KeepA11y extends BroadcastReceiver {
         if (intent == null || !Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
             return;
         }
-        if (!A11yKeep.wanted(context)) {
-            return;
-        }
         PendingResult pending = goAsync();
         new Thread(() -> {
             try {
-                A11yKeep.run(context);
+                Bench.onBoot(context);
+                if (A11yKeep.wanted(context)) {
+                    A11yKeep.run(context);
+                }
             } finally {
                 pending.finish();
             }

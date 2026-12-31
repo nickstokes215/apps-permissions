@@ -2,6 +2,21 @@
 <resources>
     <string name="app_name">Test app</string>
     <string name="access_desc">Empty accessibility service of ru.nickstokes215.testpermissions. It does nothing by itself. It exists so Privilege Grant can enable this service only, without touching other services.</string>
+    <string name="bench_head">Background range</string>
+    <string name="bench_ping1">Ping 1 min</string>
+    <string name="bench_ping5">Ping 5 min</string>
+    <string name="bench_stop">Stop counter</string>
+    <string name="bench_log">Counter stamps</string>
+    <string name="bench_bal">Window in 10 s</string>
+    <string name="bench_fsi">Full screen +15 s</string>
+    <string name="bench_matrix">API / root matrix</string>
+    <string name="bench_photos">Photo trap</string>
+    <string name="bench_snap">Snapshot before reboot</string>
+    <string name="bench_diff">Diff after reboot</string>
+    <string name="bench_side">Sideload</string>
+    <string name="bench_loc">FGS location</string>
+    <string name="bench_mic">FGS microphone</string>
+    <string name="bench_cam">FGS camera</string>
     <!-- l10n-u -->
     <string name="u_488d98ca"> s</string>
     <string name="u_d4f57dba">yes</string>

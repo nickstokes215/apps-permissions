@@ -425,12 +425,12 @@ public final class GrantActivity extends Activity {
                 line.setPadding(0, dp(8), 0, dp(8));
                 line.setGravity(android.view.Gravity.CENTER_VERTICAL);
                 android.widget.CheckBox box = new android.widget.CheckBox(GrantActivity.this);
-                box.setChecked(picked.contains(row.pkg));
+                box.setChecked(picked.contains(row.key()));
                 box.setOnCheckedChangeListener((button, checked) -> {
                     if (checked) {
-                        picked.add(row.pkg);
+                        picked.add(row.key());
                     } else {
-                        picked.remove(row.pkg);
+                        picked.remove(row.key());
                     }
                     save();
                     if (on("grant_pin")) {
@@ -446,7 +446,8 @@ public final class GrantActivity extends Activity {
                 TextView name = text(row.label, 16, true, nameColor);
                 name.setSingleLine(true);
                 name.setEllipsize(TextUtils.TruncateAt.END);
-                String pkgLine = row.pkg;
+                String mark = row.user == 999 ? Tr.t("  [клон]") : row.user == 10 ? Tr.t("  [работа]") : "";
+                String pkgLine = row.pkg + mark;
                 if (row.system) {
                     pkgLine = pkgLine + Tr.t("  • система");
                 }
@@ -459,10 +460,10 @@ public final class GrantActivity extends Activity {
                 textCol.addView(name);
                 textCol.addView(pkg);
                 textCol.setOnClickListener(v -> {
-                    if (picked.contains(row.pkg)) {
-                        picked.remove(row.pkg);
+                    if (picked.contains(row.key())) {
+                        picked.remove(row.key());
                     } else {
-                        picked.add(row.pkg);
+                        picked.add(row.key());
                     }
                     save();
                     notifyDataSetChanged();
@@ -550,6 +551,7 @@ public final class GrantActivity extends Activity {
         }
         loadApps();
         show();
+        loadClones();
         loadStatus();
         if (grantBusy) {
             granting = true;
@@ -569,6 +571,9 @@ public final class GrantActivity extends Activity {
             if (pkg != null && safe(pkg)) {
                 getWindow().getDecorView().post(() -> confirmWatch(pkg, user));
             }
+        }
+        if (watch != null && watch.getBooleanExtra("from_tile", false)) {
+            drainTile(0);
         }
         final String pendingDialog = keptDialog;
         if (pendingDialog != null && pendingDialog.length() > 0 && page != null) {
@@ -837,11 +842,135 @@ public final class GrantActivity extends Activity {
         Collections.sort(all, (a, b) -> a.label.compareToIgnoreCase(b.label));
     }
 
+    /** Клоны OxygenOS (user 999) и рабочий профиль (user 10). Основной список их не видит. */
+    private void loadClones() {
+        new Thread(() -> {
+            String out = RootShell.exec(
+                    "echo U999\npm list packages --user 999 2>/dev/null\n"
+                            + "echo U10\npm list packages --user 10 2>/dev/null\nexit 0\n", 12);
+            if (out == null || out.length() == 0) {
+                return;
+            }
+            ArrayList<Row> extra = new ArrayList<Row>();
+            int user = -1;
+            String[] lines = out.split("\n");
+            for (int i = 0; i < lines.length; i++) {
+                String line = lines[i].trim();
+                if (line.startsWith("U999")) {
+                    user = 999;
+                    continue;
+                }
+                if (line.startsWith("U10")) {
+                    user = 10;
+                    continue;
+                }
+                if (user < 0 || !line.startsWith("package:")) {
+                    continue;
+                }
+                String pkg = line.substring("package:".length()).trim();
+                if (!safe(pkg)) {
+                    continue;
+                }
+                boolean dup = false;
+                for (int n = 0; n < all.size(); n++) {
+                    Row have = all.get(n);
+                    if (have.user == user && pkg.equals(have.pkg)) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (dup) {
+                    continue;
+                }
+                Row row = new Row();
+                row.pkg = pkg;
+                row.user = user;
+                row.label = labelOf(pkg) + (user == 999 ? " [клон]" : " [работа]");
+                row.system = false;
+                extra.add(row);
+            }
+            if (extra.size() == 0) {
+                return;
+            }
+            runOnUiThread(() -> {
+                all.addAll(extra);
+                Collections.sort(all, (a, b) -> {
+                    int by = a.label.compareToIgnoreCase(b.label);
+                    if (by != 0) {
+                        return by;
+                    }
+                    return a.user - b.user;
+                });
+                show();
+            });
+        }, "clones").start();
+    }
+
+    private String labelOf(String pkg) {
+        try {
+            android.content.pm.ApplicationInfo info = getPackageManager().getApplicationInfo(pkg, 0);
+            CharSequence cs = getPackageManager().getApplicationLabel(info);
+            if (cs != null && cs.length() > 0) {
+                return cs.toString();
+            }
+        } catch (Throwable ignored) {
+        }
+        return pkg;
+    }
+
+    private void drainTile(int n) {
+        if (n > 40 || isFinishing()) {
+            return;
+        }
+        View host = page != null ? page : getWindow().getDecorView();
+        host.postDelayed(() -> {
+            String last = TargetStore.get(this, "tile_last", "");
+            if (last != null && last.length() > 0) {
+                TargetStore.put(this, "tile_last", "");
+                appendTerm("\n" + last + (last.endsWith("\n") ? "" : "\n"));
+                return;
+            }
+            drainTile(n + 1);
+        }, 2000);
+    }
+
+    private static String keyPkg(String key) {
+        if (key == null) {
+            return "";
+        }
+        int colon = key.indexOf(':');
+        if (colon > 0 && colon < 5) {
+            for (int i = 0; i < colon; i++) {
+                char c = key.charAt(i);
+                if (c < '0' || c > '9') {
+                    return key;
+                }
+            }
+            return key.substring(colon + 1);
+        }
+        return key;
+    }
+
+    private static int keyUser(String key) {
+        if (key == null) {
+            return -1;
+        }
+        int colon = key.indexOf(':');
+        if (colon > 0 && colon < 5) {
+            try {
+                return Integer.parseInt(key.substring(0, colon));
+            } catch (Throwable t) {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
     private ArrayList<Row> visible() {
         ArrayList<Row> out = new ArrayList<Row>();
         for (int i = 0; i < all.size(); i++) {
             Row row = all.get(i);
-            if (!showSystem && row.system && !picked.contains(row.pkg)) {
+            if (!showSystem && row.system && !picked.contains(row.key())) {
                 continue;
             }
             if (query.length() > 0
@@ -853,8 +982,8 @@ public final class GrantActivity extends Activity {
         }
         if (on("grant_pin")) {
             java.util.Collections.sort(out, (a, b) -> {
-                boolean ap = picked.contains(a.pkg);
-                boolean bp = picked.contains(b.pkg);
+                boolean ap = picked.contains(a.key());
+                boolean bp = picked.contains(b.key());
                 if (ap != bp) {
                     return ap ? -1 : 1;
                 }
@@ -1149,7 +1278,8 @@ public final class GrantActivity extends Activity {
             AlertDialog dialog = new AlertDialog.Builder(this)
                     .setTitle(getString(R.string.revoke_title))
                     .setMessage(message)
-                    .setPositiveButton(getString(R.string.revoke_go), (d, w) -> revoke())
+                    .setNeutralButton(getString(R.string.revoke_checked), (d, w) -> revoke(true))
+                    .setPositiveButton(getString(R.string.revoke_all_btn), (d, w) -> revoke(false))
                     .setNegativeButton(Tr.t("Отмена"), null)
                     .create();
             track(dialog, "revoke");
@@ -1157,11 +1287,11 @@ public final class GrantActivity extends Activity {
         } catch (Throwable t) {
             appendTerm("Окно подтверждения не открылось: " + t.getClass().getSimpleName()
                     + " " + t.getMessage() + "\n");
-            revoke();
+            revoke(false);
         }
     }
 
-    private void revoke() {
+    private void revoke(boolean only) {
         if (granting || grantBusy) {
             return;
         }
@@ -1180,7 +1310,7 @@ public final class GrantActivity extends Activity {
         new Thread(() -> {
             String body;
             try {
-                body = revokeScript(frozen);
+                body = revokeScript(frozen, only);
             } catch (Throwable t) {
                 finishJob(Tr.t("Сборка отзыва упала: ") + t.getClass().getSimpleName()
                         + " " + t.getMessage() + "\n", frozen, new ArrayList<String>(pendingDrop), false, false);
@@ -1192,8 +1322,81 @@ public final class GrantActivity extends Activity {
         }).start();
     }
 
+    /** Снимает только то, что сейчас включено тумблерами. Остальное не трогает. */
+    private void appendSelective(StringBuilder out, String pkg, PackageInfo info) {
+        out.append("echo \"ВЫБОРОЧНО ").append(pkg).append("\"\n");
+        if (on("opt_runtime") && info.requestedPermissions != null) {
+            for (int i = 0; i < info.requestedPermissions.length; i++) {
+                String perm = info.requestedPermissions[i];
+                if (!safePerm(perm) || !grantThis(perm)) {
+                    continue;
+                }
+                out.append("pm revoke --user $U ").append(pkg).append(' ').append(perm).append(" >/dev/null 2>&1 || true\n");
+                out.append("echo \"REVOKED ").append(pkg).append(' ').append(perm).append("\"\n");
+            }
+        }
+        if (on("opt_alarm") || on("opt_special")) {
+            out.append("cmd appops set --user $U ").append(pkg).append(" SCHEDULE_EXACT_ALARM default >/dev/null 2>&1 || true\n");
+            out.append("echo \"ALARM ").append(pkg).append(" default\"\n");
+        }
+        if (on("opt_fsi") || on("opt_special")) {
+            out.append("cmd appops set --user $U ").append(pkg).append(" USE_FULL_SCREEN_INTENT default >/dev/null 2>&1 || true\n");
+            out.append("cmd appops set --user $U ").append(pkg).append(" TURN_SCREEN_ON default >/dev/null 2>&1 || true\n");
+            out.append("echo \"FSI ").append(pkg).append(" default\"\n");
+        }
+        if (on("opt_popup")) {
+            out.append("cmd appops set --user $U ").append(pkg).append(" SYSTEM_ALERT_WINDOW ignore >/dev/null 2>&1 || true\n");
+            out.append("cmd appops set --user $U ").append(pkg).append(" BACKGROUND_START_ACTIVITY ignore >/dev/null 2>&1 || true\n");
+            out.append("echo \"POPUP ").append(pkg).append(" ignore\"\n");
+        }
+        if (on("opt_vpn")) {
+            out.append("cmd appops set --user $U ").append(pkg).append(" ACTIVATE_VPN default >/dev/null 2>&1 || true\n");
+            out.append("echo \"VPN ").append(pkg).append(" default\"\n");
+        }
+        if (on("opt_restricted")) {
+            out.append("cmd appops set --user $U ").append(pkg).append(" ACCESS_RESTRICTED_SETTINGS default >/dev/null 2>&1 || true\n");
+            out.append("echo \"RESTRICTED ").append(pkg).append(" default\"\n");
+        }
+        if (on("opt_idle") || on("opt_hibernate")) {
+            out.append("cmd appops set --user $U ").append(pkg).append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED default >/dev/null 2>&1 || true\n");
+            out.append("cmd app_hibernation set-state --user $U ").append(pkg).append(" true >/dev/null 2>&1 || true\n");
+            out.append("echo \"HIBERNATE ").append(pkg).append("\"\n");
+        }
+        if (on(BATTERY)) {
+            out.append("dumpsys deviceidle whitelist -").append(pkg).append(" >/dev/null 2>&1 || true\n");
+            out.append("cmd deviceidle whitelist -").append(pkg).append(" >/dev/null 2>&1 || true\n");
+            out.append("oxy_drop /data/oplus/os/battery/startinfo_white.xml ").append(pkg).append('\n');
+            out.append("oxy_drop /data/oplus/os/battery/not_restrict.xml ").append(pkg).append('\n');
+            out.append("oxy_drop /data/oplus/os/battery/allow_prohibit_app.xml ").append(pkg).append('\n');
+            out.append("oxy_drop /data/oplus/os/bpm/bpm.xml ").append(pkg).append('\n');
+            out.append("echo \"BATTERY ").append(pkg).append(" снят\"\n");
+        }
+        if (on("opt_listener")) {
+            out.append("drop_setting enabled_notification_listeners ").append(pkg).append("/\n");
+        }
+        if (on("opt_access")) {
+            out.append("drop_setting enabled_accessibility_services ").append(pkg).append("/\n");
+        }
+        if (on("opt_admin") && info.receivers != null) {
+            for (int i = 0; i < info.receivers.length; i++) {
+                android.content.pm.ActivityInfo receiver = info.receivers[i];
+                if (receiver == null || receiver.permission == null
+                        || !receiver.permission.contains("BIND_DEVICE_ADMIN")
+                        || !safeClass(receiver.name)) {
+                    continue;
+                }
+                out.append("dpm remove-active-admin --user $U ").append(pkg).append('/').append(receiver.name)
+                        .append(" >/dev/null 2>&1 || true\n");
+            }
+        }
+        if (on("opt_links")) {
+            out.append("pm set-app-links --user $U ").append(pkg).append(" ask >/dev/null 2>&1 || true\n");
+            out.append("echo \"LINKS ").append(pkg).append(" спрашивать\"\n");
+        }
+    }
+
     /** Сброс прав до состояния свежей установки. Данные пакета не чистит. */
-    private String revokeScript(ArrayList<String> pkgs) {
+    private String revokeScript(ArrayList<String> pkgs, boolean only) {
         StringBuilder out = new StringBuilder();
         PackageManager pm = getPackageManager();
         out.append("U=").append(userNow()).append("\n");
@@ -1234,9 +1437,14 @@ public final class GrantActivity extends Activity {
         out.append("  oplusreload=1\n");
         out.append("  echo \"OXYGEN убрал $p из $f\"\n");
         out.append("}\n");
-        for (String pkg : pkgs) {
+        for (String key : pkgs) {
+            String pkg = keyPkg(key);
+            int own = keyUser(key);
             if (!safe(pkg)) {
                 continue;
+            }
+            if (own >= 0) {
+                out.append("U=").append(own).append("\n");
             }
             if (corePackage(pkg)) {
                 out.append("echo \"SKIP ").append(pkg).append(" системное ядро не обнуляю\"\n");
@@ -1249,11 +1457,15 @@ public final class GrantActivity extends Activity {
             } catch (Throwable ignored) {
             }
             if (info == null) {
-                pendingDrop.add(pkg);
+                pendingDrop.add(key);
                 out.append("echo \"SKIP ").append(pkg).append(" пакета нет, галочку снимаю\"\n");
                 continue;
             }
             out.append("echo \"==== ").append(pkg).append("\"\n");
+            if (only) {
+                appendSelective(out, pkg, info);
+                continue;
+            }
             if (info.requestedPermissions != null) {
                 for (int i = 0; i < info.requestedPermissions.length; i++) {
                     String perm = info.requestedPermissions[i];
@@ -1621,9 +1833,15 @@ public final class GrantActivity extends Activity {
         out.append("echo \"NOTE всплывающие окна из фона на этом телефоне — режим BACKGROUND_START_ACTIVITY. Дифф ручного тумблера сменил его с ignore на allow. XML не трогаю.\"\n");
         out.append("echo \"NOTE VPN: ставится appops ACTIVATE_VPN allow. Это не MANAGE_VPN и не CONTROL_VPN. На OxygenOS 15 проверка тестера — VpnService.prepare вернул null. На чистом AOSP та же команда может не заменить ручной диалог VPN. Если VERIFY FAIL, режим не встал: молчаливого обхода нет.\"\n");
         PackageManager pm = getPackageManager();
-        for (String pkg : pkgs) {
+        for (String key : pkgs) {
+            String pkg = keyPkg(key);
+            int own = keyUser(key);
             if (!safe(pkg)) {
                 continue;
+            }
+            if (own >= 0) {
+                out.append("U=").append(own).append("\n");
+                out.append("echo \"user $U ").append(pkg).append("\"\n");
             }
             PackageInfo info = null;
             try {
@@ -1632,7 +1850,16 @@ public final class GrantActivity extends Activity {
             } catch (Throwable ignored) {
             }
             if (info == null) {
-                pendingDrop.add(pkg);
+                if (own > 0) {
+                    String body = GrantEngine.script(pkg, own, false);
+                    if (body.endsWith("exit 0\n")) {
+                        body = body.substring(0, body.length() - "exit 0\n".length());
+                    }
+                    out.append("echo \"КЛОН ").append(pkg).append(" манифест user 0 не виден, общий скрипт\"\n");
+                    out.append(body);
+                    continue;
+                }
+                pendingDrop.add(key);
                 out.append("echo \"SKIP ").append(pkg).append(" пакета нет, галочку снимаю\"\n");
                 continue;
             }
@@ -1645,6 +1872,8 @@ public final class GrantActivity extends Activity {
                     out.append("out=$(pm grant --user $U ").append(pkg).append(' ').append(perm)
                             .append(" 2>&1) || true\n");
                     out.append("if [ -z \"$out\" ]; then echo \"OK pm ").append(pkg).append(' ').append(perm).append("\"; ");
+                    out.append("pm set-permission-flags --user $U ").append(pkg).append(' ').append(perm)
+                            .append(" user-set >/dev/null 2>&1 || true; ");
                     out.append("elif echo \"$out\" | grep -q 'not a changeable'; then echo \"NOTE ").append(pkg).append(' ')
                             .append(perm).append(" pm grant этот тип не ставит\"; ");
                     out.append("else echo \"pm ").append(pkg).append(' ').append(perm)
@@ -1839,15 +2068,26 @@ public final class GrantActivity extends Activity {
                 out.append("echo \"OXYGEN число 9 ставлю только если пакета в power_consum_opt_status ещё нет. Чужое число не меняю.\"\n");
             }
             out.append("echo \"+ android15 ").append(pkg).append("\"\n");
-            out.append("runtry cmd appops set --user $U ").append(pkg).append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
-            out.append("runtry cmd app_hibernation set-state --user $U ").append(pkg).append(" false\n");
+            if (on("opt_hibernate") || on("opt_idle")) {
+                out.append("runtry cmd appops set --user $U ").append(pkg).append(" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore\n");
+                out.append("runtry cmd app_hibernation set-state --user $U ").append(pkg).append(" false\n");
+                out.append("runtry am set-standby-bucket --user $U ").append(pkg).append(" active\n");
+            }
             out.append("runtry cmd appops set --user $U ").append(pkg).append(" PROJECT_MEDIA allow\n");
-            out.append("runtry cmd appops set --user $U ").append(pkg).append(" ACCESS_RESTRICTED_SETTINGS allow\n");
-            out.append("runtry pm grant --user $U ").append(pkg).append(" android.permission.USE_FULL_SCREEN_INTENT\n");
-            out.append("runtry pm grant --user $U ").append(pkg).append(" android.permission.TURN_SCREEN_ON\n");
-            out.append("runtry cmd appops set --user $U ").append(pkg).append(" USE_FULL_SCREEN_INTENT allow\n");
-            out.append("runtry cmd appops set --user $U ").append(pkg).append(" TURN_SCREEN_ON allow\n");
-            out.append("runtry cmd appops set --user $U ").append(pkg).append(" SCHEDULE_EXACT_ALARM allow\n");
+            if (on("opt_restricted")) {
+                out.append("runtry cmd appops set --user $U ").append(pkg).append(" ACCESS_RESTRICTED_SETTINGS allow\n");
+                out.append("runtry pm set-installer --user $U ").append(pkg).append(" com.android.vending\n");
+            }
+            if (on("opt_fsi") || on("opt_special")) {
+                out.append("runtry pm grant --user $U ").append(pkg).append(" android.permission.USE_FULL_SCREEN_INTENT\n");
+                out.append("runtry pm grant --user $U ").append(pkg).append(" android.permission.TURN_SCREEN_ON\n");
+                out.append("runtry cmd appops set --user $U ").append(pkg).append(" USE_FULL_SCREEN_INTENT allow\n");
+                out.append("runtry cmd appops set --user $U ").append(pkg).append(" TURN_SCREEN_ON allow\n");
+            }
+            if (on("opt_alarm") || on("opt_special")) {
+                out.append("runtry cmd appops set --user $U ").append(pkg).append(" SCHEDULE_EXACT_ALARM allow\n");
+                out.append("runtry pm grant --user $U ").append(pkg).append(" android.permission.SCHEDULE_EXACT_ALARM\n");
+            }
             out.append("runtry cmd appops set --user $U ").append(pkg).append(" MANAGE_MEDIA allow\n");
             out.append("runtry cmd appops set --user $U ").append(pkg).append(" PICTURE_IN_PICTURE allow\n");
             out.append("runtry pm set-app-links --user $U ").append(pkg).append(" always\n");
@@ -1900,8 +2140,9 @@ public final class GrantActivity extends Activity {
         String raw = TargetStore.get(this, KEY, "");
         String[] lines = raw.split("\n");
         for (int i = 0; i < lines.length; i++) {
-            if (safe(lines[i])) {
-                picked.add(lines[i]);
+            String line = lines[i].trim();
+            if (safe(keyPkg(line))) {
+                picked.add(line);
             }
         }
     }
@@ -2080,6 +2321,11 @@ public final class GrantActivity extends Activity {
         String pkg;
         String label;
         boolean system;
+        int user;
+
+        String key() {
+            return user == 0 ? pkg : user + ":" + pkg;
+        }
     }
 
     /** Сетка «Права доступа»: одна колонка на узком окне, две на среднем, три на широком. */
@@ -2089,6 +2335,10 @@ public final class GrantActivity extends Activity {
                 {"opt_special", getString(R.string.opt_special)},
                 {BATTERY, getString(R.string.opt_battery)},
                 {"opt_idle", getString(R.string.opt_idle)},
+                {"opt_hibernate", getString(R.string.opt_hibernate)},
+                {"opt_restricted", getString(R.string.opt_restricted)},
+                {"opt_alarm", getString(R.string.opt_alarm)},
+                {"opt_fsi", getString(R.string.opt_fsi)},
                 {"opt_popup", getString(R.string.opt_popup)},
                 {"opt_listener", getString(R.string.opt_listener)},
                 {"opt_access", getString(R.string.opt_access)},
@@ -2231,7 +2481,7 @@ public final class GrantActivity extends Activity {
             bars.requestAddTileService(
                     new android.content.ComponentName(this, GrantTile.class),
                     Tr.t("Выдать текущему"),
-                    android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_add),
+                    android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_qs_tile),
                     getMainExecutor(),
                     result -> Toast.makeText(this, result == 2 ? Tr.t("Плитка уже есть") : Tr.t("Запрос плитки отправлен"), Toast.LENGTH_SHORT).show());
         } catch (Throwable t) {
@@ -2415,6 +2665,10 @@ public final class GrantActivity extends Activity {
                 {"opt_special", getString(R.string.opt_special)},
                 {BATTERY, getString(R.string.opt_battery)},
                 {"opt_idle", getString(R.string.opt_idle)},
+                {"opt_hibernate", getString(R.string.opt_hibernate)},
+                {"opt_restricted", getString(R.string.opt_restricted)},
+                {"opt_alarm", getString(R.string.opt_alarm)},
+                {"opt_fsi", getString(R.string.opt_fsi)},
                 {"opt_popup", getString(R.string.opt_popup)},
                 {"opt_listener", getString(R.string.opt_listener)},
                 {"opt_access", getString(R.string.opt_access)},

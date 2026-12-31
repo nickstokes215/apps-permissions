@@ -105,6 +105,12 @@
     <string name="hint_prev">“Earlier” means this package was granted from the module before. Off: the mark is not saved or shown. The button below clears marks already stored. This is not the special-access baseline: Check drift stores flags, not the fact of a past grant.</string>
     <string name="reset_prev">Clear the earlier mark</string>
     <string name="tile_label">Grant current app</string>
+    <string name="opt_hibernate">Anti-hibernation</string>
+    <string name="opt_restricted">Restricted settings</string>
+    <string name="opt_alarm">Exact alarm</string>
+    <string name="opt_fsi">Full screen</string>
+    <string name="revoke_checked">Clear checked</string>
+    <string name="revoke_all_btn">Clear all</string>
 
     <!-- l10n-u -->
     <string name="u_d4f57dba">yes</string>

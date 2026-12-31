@@ -263,7 +263,7 @@
         <service
             android:name=".LiveFgService"
             android:exported="false"
-            android:foregroundServiceType="specialUse|dataSync|connectedDevice">
+            android:foregroundServiceType="specialUse|dataSync|connectedDevice|location|microphone|camera">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Проверка старта службы на стенде" />
@@ -393,6 +393,19 @@
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".SurviveService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Счётчик выживания в фоне на стенде" />
+        </service>
+
+        <receiver
+            android:name=".SurviveTick"
+            android:exported="false" />
 
         <receiver
             android:name=".CanaryReceiver"

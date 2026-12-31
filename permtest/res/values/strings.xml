@@ -2,6 +2,21 @@
 <resources>
     <string name="app_name">Тестовое приложение</string>
     <string name="access_desc">Пустая служба тестового приложения ru.nickstokes215.testpermissions. Сама ничего не делает. Нужна, чтобы пункт был в списке специальных возможностей и модуль «Выдача привилегий» мог включить именно её, не трогая чужие службы.</string>
+    <string name="bench_head">Полигон фона</string>
+    <string name="bench_ping1">Пинг 1 мин</string>
+    <string name="bench_ping5">Пинг 5 мин</string>
+    <string name="bench_stop">Стоп счётчика</string>
+    <string name="bench_log">Метки счётчика</string>
+    <string name="bench_bal">Окно через 10 с</string>
+    <string name="bench_fsi">Полный экран +15 с</string>
+    <string name="bench_matrix">Матрица API / root</string>
+    <string name="bench_photos">Ловушка фото</string>
+    <string name="bench_snap">Эталон до ребута</string>
+    <string name="bench_diff">Сверка после ребута</string>
+    <string name="bench_side">Sideload</string>
+    <string name="bench_loc">FGS location</string>
+    <string name="bench_mic">FGS microphone</string>
+    <string name="bench_cam">FGS camera</string>
 
     <!-- l10n-u -->
     <string name="u_488d98ca"> с</string>

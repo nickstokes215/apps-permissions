@@ -62,8 +62,9 @@ public final class GrantEngine {
             return Tr.t("плохой пакет");
         }
         String out = RootShell.exec(script(pkg, user, false), 90);
+        boolean ok = out != null && out.contains("GRANT_DONE");
         reply(context, "grant " + pkg + " user " + user + "\n" + clip(out));
-        note(context, Tr.t("Выдано ") + pkg, clip(out));
+        note(context, (ok ? Tr.t("Выдано ") : Tr.t("Не выдано ")) + pkg, clip(out));
         return out;
     }
 
@@ -100,18 +101,56 @@ public final class GrantEngine {
 
     public static String front() {
         String out = RootShell.exec(
-                "dumpsys activity activities 2>/dev/null | grep -m1 mResumedActivity\n"
-                        + "dumpsys window 2>/dev/null | grep -m1 mCurrentFocus\nexit 0\n", 8);
+                "dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity|realActivity' | head -n 16\n"
+                        + "dumpsys activity top 2>/dev/null | head -n 40\n"
+                        + "dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp|mObscuringWindow' | head -n 8\n"
+                        + "exit 0\n", 8);
         if (out == null) {
             return "";
         }
         java.util.regex.Matcher match = java.util.regex.Pattern
                 .compile("([a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z0-9_]+)+)/")
                 .matcher(out);
-        if (match.find()) {
-            return match.group(1);
+        while (match.find()) {
+            String pkg = match.group(1);
+            if (!shade(pkg)) {
+                return pkg;
+            }
         }
         return "";
+    }
+
+    /** Шторка, лаунчер и сам модуль — не то приложение, которое осталось за шторой. */
+    private static boolean shade(String pkg) {
+        if (pkg == null) {
+            return true;
+        }
+        return "android".equals(pkg)
+                || "ru.nickstokes215.appspermissions".equals(pkg)
+                || pkg.startsWith("com.android.systemui")
+                || pkg.startsWith("com.oplus.systemui")
+                || pkg.contains("launcher");
+    }
+
+    public static boolean listed(Context context, String pkg) {
+        Tr.attach(context);
+        String raw = TargetStore.get(context, GrantActivity.KEY, "");
+        String[] lines = raw.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            int colon = line.indexOf(':');
+            if (colon > 0 && colon < 5) {
+                line = line.substring(colon + 1);
+            }
+            if (pkg.equals(line)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void fail(Context context, String title, String body) {
+        note(context, title, body == null ? "" : body);
     }
 
     public static void postInstall(Context context, String pkg, int user) {
@@ -136,7 +175,7 @@ public final class GrantEngine {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(context, CHANNEL)
                 : new Notification.Builder(context);
-        builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
+        builder.setSmallIcon(R.drawable.ic_qs_tile)
                 .setContentTitle(Tr.t("Новый пакет"))
                 .setContentText(pkg + " · user " + user)
                 .setStyle(new Notification.BigTextStyle().bigText(
@@ -156,7 +195,7 @@ public final class GrantEngine {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(context, CHANNEL)
                 : new Notification.Builder(context);
-        builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
+        builder.setSmallIcon(R.drawable.ic_qs_tile)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body))
@@ -199,7 +238,7 @@ public final class GrantEngine {
         return pkg != null && pkg.matches("[a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z0-9_]+)+");
     }
 
-    private static String script(String pkg, int user, boolean revoke) {
+    public static String script(String pkg, int user, boolean revoke) {
         StringBuilder out = new StringBuilder();
         out.append("set +e\nU=").append(user).append("\npkg=").append(pkg).append("\n");
         out.append("echo \"id $(id 2>/dev/null)\"\n");
@@ -216,7 +255,7 @@ public final class GrantEngine {
         out.append("cmd appops set --user $U \"$pkg\" ACCESS_RESTRICTED_SETTINGS allow || true\n");
         out.append("pm set-installer --user $U \"$pkg\" com.android.vending >/dev/null 2>&1 || true\n");
         out.append("perms=$(dumpsys package --user $U \"$pkg\" 2>/dev/null | tr -d '\\r' | sed -n 's/.*\\(android\\.permission\\.[A-Za-z0-9_.]*\\).*/\\1/p' | sort -u)\n");
-        out.append("for perm in $perms; do pm grant --user $U \"$pkg\" \"$perm\" >/dev/null 2>&1 && echo \"OK $perm\" || echo \"NOTE $perm\"; done\n");
+        out.append("for perm in $perms; do pm grant --user $U \"$pkg\" \"$perm\" >/dev/null 2>&1 && echo \"OK $perm\" || echo \"NOTE $perm\"; pm set-permission-flags --user $U \"$pkg\" \"$perm\" user-set >/dev/null 2>&1 || true; done\n");
         String[] ops = {
                 "SCHEDULE_EXACT_ALARM", "USE_FULL_SCREEN_INTENT", "SYSTEM_ALERT_WINDOW",
                 "WRITE_SETTINGS", "GET_USAGE_STATS", "MANAGE_EXTERNAL_STORAGE",
