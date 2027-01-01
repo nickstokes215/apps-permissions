@@ -319,37 +319,6 @@ public final class GrantActivity extends Activity {
             controls.addView(which, whichLp);
         }
 
-        Button run = button(getString(R.string.grant_selected));
-        run.setOnClickListener(v -> confirmGrant());
-        Button clear = button(getString(R.string.clear));
-        clear.setTextColor(Look.text);
-        GradientDrawable clearBg = new GradientDrawable();
-        clearBg.setColor(Look.card);
-        clearBg.setCornerRadius(dp(24));
-        clear.setBackground(clearBg);
-        clear.setOnClickListener(v -> {
-            if (!on("grant_remember")) {
-                previously.clear();
-                TargetStore.put(this, "grant_previously", "");
-            }
-            picked.clear();
-            save();
-            show();
-            appendTerm("Галочки сняты.\n");
-        });
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        half.topMargin = dp(10);
-        half.bottomMargin = dp(4);
-        LinearLayout.LayoutParams halfGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        halfGap.topMargin = dp(10);
-        halfGap.bottomMargin = dp(4);
-        halfGap.leftMargin = dp(12);
-        actions.addView(run, half);
-        actions.addView(clear, halfGap);
-        controls.addView(actions);
-
         list = new ListView(this);
         list.setDividerHeight(0);
         list.setClipToPadding(false);
@@ -427,10 +396,6 @@ public final class GrantActivity extends Activity {
             }
         };
         list.setAdapter(adapter);
-        pickedView = text(getString(R.string.picked_count, picked.size()), 18, true, Color.parseColor("#3DA5FF"));
-        pickedView.setGravity(android.view.Gravity.CENTER);
-        pickedView.setPadding(0, dp(10), 0, dp(4));
-        controls.addView(pickedView);
         controls.addView(opt(getString(R.string.pin_checked), getString(R.string.hint_pin), "grant_pin"));
         controls.addView(opt(getString(R.string.keep_prev), getString(R.string.hint_prev), "grant_keep_prev"));
         Button resetPrev = quiet(getString(R.string.reset_prev));
@@ -496,6 +461,40 @@ public final class GrantActivity extends Activity {
                 : Math.max(dp(440), (int) (getResources().getDisplayMetrics().heightPixels * 0.62f));
         controls.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listH));
         rollOwn(list);
+        pickedView = text(getString(R.string.picked_count, picked.size()), 18, true, Color.parseColor("#3DA5FF"));
+        pickedView.setGravity(android.view.Gravity.CENTER);
+        pickedView.setPadding(0, dp(10), 0, dp(4));
+        controls.addView(pickedView);
+        Button run = button(getString(R.string.grant_selected));
+        run.setOnClickListener(v -> confirmGrant());
+        Button clear = button(getString(R.string.clear));
+        clear.setTextColor(Look.text);
+        GradientDrawable clearBg = new GradientDrawable();
+        clearBg.setColor(Look.card);
+        clearBg.setCornerRadius(dp(24));
+        clear.setBackground(clearBg);
+        clear.setOnClickListener(v -> {
+            if (!on("grant_remember")) {
+                previously.clear();
+                TargetStore.put(this, "grant_previously", "");
+            }
+            picked.clear();
+            save();
+            show();
+            appendTerm("Галочки сняты.\n");
+        });
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        half.topMargin = dp(10);
+        half.bottomMargin = dp(4);
+        LinearLayout.LayoutParams halfGap = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        halfGap.topMargin = dp(10);
+        halfGap.bottomMargin = dp(4);
+        halfGap.leftMargin = dp(12);
+        actions.addView(run, half);
+        actions.addView(clear, halfGap);
+        controls.addView(actions);
         Button revoke = warn(getString(R.string.revoke_all));
         revoke.setOnClickListener(v -> confirmRevoke());
         LinearLayout.LayoutParams revokeLp = new LinearLayout.LayoutParams(
@@ -2542,6 +2541,13 @@ public final class GrantActivity extends Activity {
             }
         });
         box.addView(noteSettings);
+        TextView userTitle = text(Tr.t("Пользователь"), 16, true, Look.text);
+        userTitle.setGravity(android.view.Gravity.CENTER);
+        userTitle.setPadding(0, dp(8), 0, dp(2));
+        box.addView(userTitle);
+        TextView userHint = text(Tr.t("Выбери, для какого пользователя Android выдавать права. Основной 0 — обычный владелец телефона. Клон 999 — второй экземпляр приложений OxygenOS (параллельное пространство). Рабочий 10 — рабочий профиль, если он создан. Плитка и макрос используют этот выбор, если пакет не указан явно. Список приложений ниже всегда показывает основной профиль; клоны и рабочий видны только в диагностике."), 12, false, Look.muted);
+        userHint.setPadding(0, dp(2), 0, dp(6));
+        box.addView(userHint);
         String user = TargetStore.get(this, "grant_user", "0");
         LinearLayout users = new LinearLayout(this);
         users.setOrientation(LinearLayout.HORIZONTAL);
@@ -2631,6 +2637,24 @@ public final class GrantActivity extends Activity {
             reopen();
         });
         box.addView(dynamic);
+        TextView fontTitle = text(getString(R.string.font_title), 16, true, Look.text);
+        fontTitle.setGravity(android.view.Gravity.CENTER);
+        fontTitle.setPadding(0, dp(10), 0, 0);
+        box.addView(fontTitle);
+        if (verbose()) {
+            TextView fontHint = text(getString(R.string.font_hint), 12, false, Look.muted);
+            fontHint.setPadding(0, dp(4), 0, dp(6));
+            box.addView(fontHint);
+        }
+        box.addView(choiceText(new String[] {"sans", "serif", "mono"}, new String[] {
+                getString(R.string.font_sans), getString(R.string.font_serif), getString(R.string.font_mono)
+        }, TargetStore.get(this, "font_family", "sans"), "font_family"));
+        LinearLayout.LayoutParams sizeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sizeLp.topMargin = dp(8);
+        box.addView(choiceText(new String[] {"s", "m", "l", "xl"}, new String[] {
+                getString(R.string.font_s), getString(R.string.font_m), getString(R.string.font_l), getString(R.string.font_xl)
+        }, TargetStore.get(this, "font_scale", "m"), "font_scale"), sizeLp);
         View langEdge = new View(this);
         langEdge.setBackgroundColor(Look.line);
         LinearLayout.LayoutParams langLp = new LinearLayout.LayoutParams(
@@ -2651,24 +2675,6 @@ public final class GrantActivity extends Activity {
         box.addView(choiceText(new String[] {"ru", "en"}, new String[] {
                 getString(R.string.lang_ru), getString(R.string.lang_en)
         }, lang, "lang_mode"));
-        TextView fontTitle = text(getString(R.string.font_title), 16, true, Look.text);
-        fontTitle.setGravity(android.view.Gravity.CENTER);
-        fontTitle.setPadding(0, dp(10), 0, 0);
-        box.addView(fontTitle);
-        if (verbose()) {
-            TextView fontHint = text(getString(R.string.font_hint), 12, false, Look.muted);
-            fontHint.setPadding(0, dp(4), 0, dp(6));
-            box.addView(fontHint);
-        }
-        box.addView(choiceText(new String[] {"sans", "serif", "mono"}, new String[] {
-                getString(R.string.font_sans), getString(R.string.font_serif), getString(R.string.font_mono)
-        }, TargetStore.get(this, "font_family", "sans"), "font_family"));
-        LinearLayout.LayoutParams sizeLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sizeLp.topMargin = dp(8);
-        box.addView(choiceText(new String[] {"s", "m", "l", "xl"}, new String[] {
-                getString(R.string.font_s), getString(R.string.font_m), getString(R.string.font_l), getString(R.string.font_xl)
-        }, TargetStore.get(this, "font_scale", "m"), "font_scale"), sizeLp);
     }
 
     private String shownFront() {

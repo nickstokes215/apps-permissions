@@ -16,6 +16,44 @@ public final class RootShell {
                 "/data/adb/ksu/bin/su",
                 "/data/adb/magisk/su"
         };
+        // Сначала быстрый зонд: если su отвечает на -c echo, дальше пишем скрипт в файл.
+        String probe = "echo ROOT_OK\n";
+        for (int i = 0; i < bins.length; i++) {
+            try {
+                Process process = new ProcessBuilder(bins[i], "-c", "echo ROOT_OK").redirectErrorStream(true).start();
+                boolean finished = process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+                if (finished && process.exitValue() == 0) {
+                    // Хороший su найден. Пишем скрипт во временный файл и запускаем его.
+                    String path = "/data/local/tmp/apps_permissions_grant.sh";
+                    String write = "cat > " + path + " << 'EOF'\n" + script + "\nEOF\nchmod 700 " + path + "\nsh " + path + "\nrm -f " + path + "\n";
+                    Process run = new ProcessBuilder(bins[i], "-c", write).redirectErrorStream(true).start();
+                    StringBuilder buf = new StringBuilder();
+                    Thread reader = new Thread(() -> {
+                        try {
+                            byte[] raw = new byte[4096];
+                            java.io.InputStream in = run.getInputStream();
+                            int n;
+                            while ((n = in.read(raw)) >= 0) {
+                                buf.append(new String(raw, 0, n, StandardCharsets.UTF_8));
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    });
+                    reader.start();
+                    boolean done = run.waitFor(Math.max(5, timeoutSec), java.util.concurrent.TimeUnit.SECONDS);
+                    reader.join(2000);
+                    if (done && run.exitValue() == 0) {
+                        return buf.toString();
+                    }
+                    if (!done) {
+                        run.destroyForcibly();
+                    }
+                }
+                process.destroyForcibly();
+            } catch (Throwable ignored) {
+            }
+        }
+        // Если зонд не сработал, старый путь.
         StringBuilder why = new StringBuilder();
         for (int i = 0; i < bins.length; i++) {
             try {
