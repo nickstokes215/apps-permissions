@@ -21,11 +21,18 @@ public final class RootShell {
         for (int i = 0; i < bins.length; i++) {
             try {
                 Process process = new ProcessBuilder(bins[i], "-c", "echo ROOT_OK").redirectErrorStream(true).start();
-                boolean finished = process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
+                boolean finished = process.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
                 if (finished && process.exitValue() == 0) {
                     // Хороший su найден. Пишем скрипт во временный файл и запускаем его.
                     String path = "/data/local/tmp/apps_permissions_grant.sh";
-                    String write = "cat > " + path + " << 'EOF'\n" + script + "\nEOF\nchmod 700 " + path + "\nsh " + path + "\nrm -f " + path + "\n";
+                    // Скрипт уходит в файл как base64. Одинарные кавычки внутри
+                    // (sed и oplus_put) иначе рвут su -c и for остаётся без done.
+                    String b64 = android.util.Base64.encodeToString(
+                            script.getBytes(StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
+                    String write = "printf %s '" + b64 + "' | base64 -d > " + path
+                            + " && chmod 700 " + path
+                            + " && sh " + path
+                            + "; rc=$?; rm -f " + path + "; exit $rc";
                     Process run = new ProcessBuilder(bins[i], "-c", write).redirectErrorStream(true).start();
                     StringBuilder buf = new StringBuilder();
                     Thread reader = new Thread(() -> {

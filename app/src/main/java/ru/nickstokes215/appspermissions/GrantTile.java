@@ -109,9 +109,12 @@ public final class GrantTile extends TileService {
                 out = GrantEngine.grant(GrantTile.this, target, userId);
                 ok = out != null && out.contains("GRANT_DONE");
             }
-            String line = (ok ? Tr.t("Плитка: выдано ") : Tr.t("Плитка: не выдано "))
-                    + (target.length() == 0 ? "" : target + " user " + userId + "\n")
-                    + (out == null ? "" : out);
+            String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+                    .format(new java.util.Date());
+            String line = "[" + stamp + "] "
+                    + (ok ? Tr.t("Плитка: выдано") : Tr.t("Плитка: не выдано"))
+                    + (target.length() == 0 ? "" : " " + target + " user " + userId)
+                    + "\n" + (out == null ? "" : out);
             TargetStore.put(GrantTile.this, "tile_last", line);
             final boolean shownOk = ok;
             final String shown = target.length() == 0 ? getString(R.string.tile_wait) : shortName(target);

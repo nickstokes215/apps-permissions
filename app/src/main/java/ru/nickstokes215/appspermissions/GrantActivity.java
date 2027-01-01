@@ -233,16 +233,7 @@ public final class GrantActivity extends Activity {
         statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         statusView.setPadding(0, dp(4), 0, dp(8));
         segStatus.addView(statusView);
-        View statusLine = new View(this);
-        statusLine.setBackgroundColor(Look.line);
-        LinearLayout.LayoutParams statusLineLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        statusLineLp.bottomMargin = dp(8);
-        segStatus.addView(statusLine, statusLineLp);
 
-        TextView heading = text(getString(R.string.title), 22, true, Look.text);
-        heading.setGravity(android.view.Gravity.CENTER);
-        segDesc.addView(heading);
         TextView lead = text(getString(R.string.lead), 13, false, Look.body);
         lead.setPadding(0, dp(6), 0, dp(4));
         segDesc.addView(lead);
@@ -494,6 +485,7 @@ public final class GrantActivity extends Activity {
         searchBoxLp.topMargin = dp(4);
         searchBoxLp.bottomMargin = dp(2);
         controls.addView(searchBox, searchBoxLp);
+        pinnedSearch = searchBox;
         search.setText(query);
         clearSearch.setVisibility(query.length() > 0 ? View.VISIBLE : View.GONE);
         search.addTextChangedListener(new android.text.TextWatcher() {
@@ -539,6 +531,8 @@ public final class GrantActivity extends Activity {
         addLanguage(segLang);
         LinearLayout segCheck = sectionBox();
         addModuleCheck(segCheck);
+        LinearLayout segSettings = sectionBox();
+        addUiSettings(segSettings);
         LinearLayout segAbout = sectionBox();
         addAbout(segAbout);
         java.util.LinkedHashMap<String, View> parts = new java.util.LinkedHashMap<String, View>();
@@ -552,6 +546,7 @@ public final class GrantActivity extends Activity {
         parts.put("look", segLook);
         parts.put("lang", segLang);
         parts.put("check", segCheck);
+        parts.put("settings", segSettings);
         parts.put("about", segAbout);
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -574,8 +569,26 @@ public final class GrantActivity extends Activity {
         scroller.setClipToPadding(true);
         scroller.addView(column);
         page = scroller;
-        setContentView(scroller);
-        Screen.apply(this, scroller);
+        boolean pinSearch = !"0".equals(TargetStore.get(this, "search_pin", "1"));
+        if (pinSearch && pinnedSearch != null && pinnedSearch.getParent() instanceof ViewGroup) {
+            ((ViewGroup) pinnedSearch.getParent()).removeView(pinnedSearch);
+        }
+        LinearLayout chrome = new LinearLayout(this);
+        chrome.setOrientation(LinearLayout.VERTICAL);
+        chrome.setBackgroundColor(Look.bg);
+        chrome.addView(hairline());
+        TextView brand = text(getString(R.string.title), 22, true, Look.text);
+        brand.setGravity(android.view.Gravity.CENTER);
+        brand.setPadding(dp(12), dp(10), dp(12), dp(10));
+        chrome.addView(brand);
+        chrome.addView(hairline());
+        if (pinSearch && pinnedSearch != null) {
+            chrome.addView(pinnedSearch);
+        }
+        chrome.addView(scroller, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(chrome);
+        Screen.apply(this, chrome);
         restoreScroll(scroller);
         scroller.post(() -> scroller.post(this::fitList));
         View decor = getWindow().getDecorView();
@@ -623,6 +636,22 @@ public final class GrantActivity extends Activity {
             keptDialog = "";
             page.post(() -> reopenDialog(pendingDialog));
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        pullTileLog();
+    }
+
+    /** Лог плитки живёт в другом процессе. Забираем его в терминал, как только экран на месте. */
+    private void pullTileLog() {
+        String last = TargetStore.get(this, "tile_last", "");
+        if (last == null || last.length() == 0) {
+            return;
+        }
+        TargetStore.put(this, "tile_last", "");
+        appendTerm(last.endsWith("\n") ? last : last + "\n");
     }
 
     private void confirmWatch(String pkg, int user) {
@@ -746,7 +775,7 @@ public final class GrantActivity extends Activity {
 
     private static final String[] SEG_IDS = {
             "status", "desc", "mode", "grant", "a11y", "diag",
-            "auto", "look", "lang", "check", "about"
+            "auto", "look", "lang", "check", "settings", "about"
     };
 
     private LinearLayout sectionBox() {
@@ -788,6 +817,13 @@ public final class GrantActivity extends Activity {
         }
         for (int i = 0; i < SEG_IDS.length; i++) {
             if (!out.contains(SEG_IDS[i])) {
+                if ("settings".equals(SEG_IDS[i])) {
+                    int about = out.indexOf("about");
+                    if (about >= 0) {
+                        out.add(about, SEG_IDS[i]);
+                        continue;
+                    }
+                }
                 out.add(SEG_IDS[i]);
             }
         }
@@ -805,16 +841,58 @@ public final class GrantActivity extends Activity {
         if ("look".equals(id)) return Tr.t("Оформление");
         if ("lang".equals(id)) return Tr.t("Язык");
         if ("check".equals(id)) return Tr.t("Проверка модуля");
+        if ("settings".equals(id)) return Tr.t("Настройки");
         if ("about".equals(id)) return Tr.t("О приложении");
         return id;
     }
 
+    private View pinnedSearch;
+
+    private View hairline() {
+        View line = new View(this);
+        line.setBackgroundColor(Look.line);
+        line.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(dp(1), 1)));
+        return line;
+    }
+
+    private void addUiSettings(LinearLayout box) {
+        TextView head = text(Tr.t("Настройки"), 16, true, Look.text);
+        head.setGravity(android.view.Gravity.CENTER);
+        head.setPadding(0, dp(4), 0, dp(4));
+        box.addView(head);
+        box.addView(text(Tr.t("Виброотклик — короткий щелчок и вспышка кнопки. Закреплённый поиск остаётся над списком. Сними галочку — поле уедет внутрь блока выдачи."), 13, false, Look.muted));
+        Switch haptic = toggle(Tr.t("Виброотклик кнопок"), !"0".equals(TargetStore.get(this, "ui_haptic", "1")));
+        haptic.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, "ui_haptic", checked ? "1" : "0"));
+        box.addView(haptic);
+        Switch pin = toggle(Tr.t("Закрепить поиск"), !"0".equals(TargetStore.get(this, "search_pin", "1")));
+        pin.setOnCheckedChangeListener((button, checked) -> {
+            TargetStore.put(this, "search_pin", checked ? "1" : "0");
+            reopen();
+        });
+        box.addView(pin);
+    }
+
+    private boolean hapticOn() {
+        return !"0".equals(TargetStore.get(this, "ui_haptic", "1"));
+    }
+
+    private void armHaptic(View view) {
+        view.setOnTouchListener((v, ev) -> {
+            if (ev.getAction() == android.view.MotionEvent.ACTION_DOWN && hapticOn()) {
+                try {
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
+                } catch (Throwable ignored) {
+                }
+                v.animate().cancel();
+                v.setAlpha(0.55f);
+                v.animate().alpha(1f).setDuration(140).start();
+            }
+            return false;
+        });
+    }
+
     private void openSegmentOrder() {
-        final String[] order = segmentOrder();
-        final java.util.ArrayList<String> ids = new java.util.ArrayList<String>();
-        for (int i = 0; i < order.length; i++) {
-            ids.add(order[i]);
-        }
         android.app.Dialog dialog = new android.app.Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar);
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Look.bg);
@@ -824,53 +902,24 @@ public final class GrantActivity extends Activity {
         TextView title = text(Tr.t("Порядок сегментов"), 22, true, Look.text);
         title.setGravity(android.view.Gravity.CENTER);
         box.addView(title);
-        box.addView(text(Tr.t("Стрелка поднимает или опускает любой сегмент. По умолчанию: статус, описание, режим отображения, выдача, специальные возможности, диагностика, автоматизация, оформление, язык, проверка модуля, о приложении. Закрытие собирает экран заново."), 14, false, Look.muted));
-        final LinearLayout rows = new LinearLayout(this);
-        rows.setOrientation(LinearLayout.VERTICAL);
-        box.addView(rows);
-        Runnable paint = new Runnable() {
-            @Override
-            public void run() {
-                rows.removeAllViews();
-                for (int i = 0; i < ids.size(); i++) {
-                    final int index = i;
-                    LinearLayout row = new LinearLayout(GrantActivity.this);
-                    row.setOrientation(LinearLayout.HORIZONTAL);
-                    row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                    row.setPadding(0, dp(6), 0, dp(6));
-                    TextView name = text(segmentName(ids.get(i)), 16, false, Look.text);
-                    row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                    Button up = quiet("↑");
-                    Button down = quiet("↓");
-                    up.setOnClickListener(v -> {
-                        if (index == 0) return;
-                        String id = ids.remove(index);
-                        ids.add(index - 1, id);
-                        run();
-                    });
-                    down.setOnClickListener(v -> {
-                        if (index >= ids.size() - 1) return;
-                        String id = ids.remove(index);
-                        ids.add(index + 1, id);
-                        run();
-                    });
-                    row.addView(up);
-                    LinearLayout.LayoutParams downLp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    downLp.leftMargin = dp(6);
-                    row.addView(down, downLp);
-                    rows.addView(row);
-                }
-            }
-        };
-        paint.run();
+        box.addView(text(Tr.t("Зажми ⋮⋮ и перетащи. Закрытие собирает экран заново. По умолчанию настройки стоят перед «О приложении»."), 14, false, Look.muted));
+        String[] order = segmentOrder();
+        for (int i = 0; i < order.length; i++) {
+            box.addView(orderRow(order[i], box));
+        }
         Button reset = quiet(Tr.t("Вернуть порядок по умолчанию"));
         reset.setOnClickListener(v -> {
             TargetStore.put(this, "segment_order", "");
-            ids.clear();
+            int at = 2;
+            for (int i = box.getChildCount() - 1; i >= 0; i--) {
+                if (box.getChildAt(i).getTag() instanceof String) {
+                    box.removeViewAt(i);
+                }
+            }
             String[] fresh = segmentOrder();
-            for (int i = 0; i < fresh.length; i++) ids.add(fresh[i]);
-            paint.run();
+            for (int i = 0; i < fresh.length; i++) {
+                box.addView(orderRow(fresh[i], box), at + i);
+            }
         });
         LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -878,12 +927,6 @@ public final class GrantActivity extends Activity {
         box.addView(reset, resetLp);
         Button close = button(Tr.t("Закрыть"));
         close.setOnClickListener(v -> {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < ids.size(); i++) {
-                if (i > 0) sb.append(',');
-                sb.append(ids.get(i));
-            }
-            TargetStore.put(this, "segment_order", sb.toString());
             dialog.dismiss();
             reopen();
         });
@@ -895,6 +938,70 @@ public final class GrantActivity extends Activity {
         dialog.setContentView(scroll);
         Screen.dialog(dialog);
         dialog.show();
+    }
+
+    private LinearLayout orderRow(String id, LinearLayout box) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(8), 0, dp(8));
+        row.setTag(id);
+        TextView handle = text("⋮⋮", 20, true, Look.muted);
+        handle.setPadding(dp(4), 0, dp(12), 0);
+        handle.setOnLongClickListener(v -> {
+            row.startDragAndDrop(android.content.ClipData.newPlainText("id", id),
+                    new android.view.View.DragShadowBuilder(row), id, 0);
+            return true;
+        });
+        row.addView(handle);
+        row.addView(text(segmentName(id), 16, false, Look.text),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.setOnDragListener((v, event) -> {
+            int action = event.getAction();
+            if (action == android.view.DragEvent.ACTION_DRAG_STARTED) {
+                return event.getLocalState() instanceof String;
+            }
+            if (action == android.view.DragEvent.ACTION_DRAG_ENTERED) {
+                v.setAlpha(0.45f);
+                return true;
+            }
+            if (action == android.view.DragEvent.ACTION_DRAG_EXITED
+                    || action == android.view.DragEvent.ACTION_DRAG_ENDED) {
+                v.setAlpha(1f);
+                return true;
+            }
+            if (action == android.view.DragEvent.ACTION_DROP) {
+                String from = String.valueOf(event.getLocalState());
+                android.view.View fromView = box.findViewWithTag(from);
+                if (fromView == null || from.equals(id)) {
+                    return true;
+                }
+                int index = box.indexOfChild(row);
+                box.removeView(fromView);
+                box.addView(fromView, Math.max(0, Math.min(index, box.getChildCount())));
+                saveOrderFrom(box);
+                return true;
+            }
+            return false;
+        });
+        return row;
+    }
+
+    private void saveOrderFrom(LinearLayout box) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < box.getChildCount(); i++) {
+            Object tag = box.getChildAt(i).getTag();
+            if (!(tag instanceof String)) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append(',');
+            }
+            sb.append(tag);
+        }
+        if (sb.length() > 0) {
+            TargetStore.put(this, "segment_order", sb.toString());
+        }
     }
 
     private void addModuleCheck(LinearLayout box) {
@@ -971,9 +1078,11 @@ public final class GrantActivity extends Activity {
         card.setBackground(bg);
         Button button = quiet(title);
         button.setOnClickListener(v -> {
-            try {
-                v.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
-            } catch (Throwable ignored) {
+            if (hapticOn()) {
+                try {
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.CONTEXT_CLICK);
+                } catch (Throwable ignored) {
+                }
             }
             GradientDrawable flash = new GradientDrawable();
             flash.setColor(Look.accent);
@@ -1956,7 +2065,13 @@ public final class GrantActivity extends Activity {
         if (chunk == null || chunk.length() == 0) {
             return;
         }
-        termLog.append(chunk);
+        String body = chunk;
+        if (!body.startsWith("[")) {
+            String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+                    .format(new java.util.Date());
+            body = "[" + stamp + "] " + body;
+        }
+        termLog.append(body);
         if (termLog.length() > 240000) {
             termLog.delete(0, termLog.length() - 200000);
         }
@@ -2547,6 +2662,7 @@ public final class GrantActivity extends Activity {
         bg.setCornerRadius(dp(24));
         bg.setStroke(dp(1), Look.accent);
         view.setBackground(bg);
+        armHaptic(view);
         return view;
     }
 
@@ -2561,6 +2677,7 @@ public final class GrantActivity extends Activity {
         bg.setColor(Look.accent);
         bg.setCornerRadius(dp(24));
         view.setBackground(bg);
+        armHaptic(view);
         return view;
     }
 
@@ -2578,6 +2695,7 @@ public final class GrantActivity extends Activity {
         bg.setColor(0xFF243044);
         bg.setCornerRadius(dp(20));
         view.setBackground(bg);
+        armHaptic(view);
         return view;
     }
 
@@ -3468,9 +3586,18 @@ public final class GrantActivity extends Activity {
         return y;
     }
 
+    private static String statusCache;
+    private static boolean statusReady;
+
     private void loadStatus() {
+        if (statusReady) {
+            applyStatus(statusCache);
+            return;
+        }
         new Thread(() -> {
             String out = captureSu(statusScript(), 8);
+            statusCache = out;
+            statusReady = true;
             runOnUiThread(() -> applyStatus(out));
         }).start();
     }
