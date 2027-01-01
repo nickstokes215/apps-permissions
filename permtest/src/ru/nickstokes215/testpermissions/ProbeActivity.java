@@ -52,7 +52,7 @@ import java.util.ArrayList;
  * Красное — система отказала в том, что приложение само запрашивает.
  * Серое — подпись системы: тестер это право не просит и красным его не красит.
  * Жёлтое — режим объявлен, но этот экран его не читает. Это не отказ.
- * Версия 1.27. «Запросить все» идёт по каждому диалогу опасных прав, затем шаги, пульс и тренировки через root. Окно Health Connect не открывается. VPN эта кнопка не открывает.
+ * Версия 1.29. «Запросить все» идёт по каждому диалогу опасных прав, затем шаги, пульс и тренировки через root. Окно Health Connect не открывается. VPN эта кнопка не открывает.
  * Уже включённый VPN этот экран сам не гасит: VpnService.prepare на старте не вызывается.
  * Серое «подпись» — право в манифесте есть, прошивка его обычному пакету не сохраняет.
  */
@@ -1665,7 +1665,7 @@ public final class ProbeActivity extends Activity {
             }
         } catch (Throwable ignored) {
         }
-        return "1.27";
+        return "1.29";
     }
 
     private TextView linkLine(String prefix, String word, String url) {
@@ -2046,7 +2046,7 @@ public final class ProbeActivity extends Activity {
                     conn = (java.net.HttpURLConnection) new java.net.URL(urls[i]).openConnection();
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(20000);
-                    conn.setRequestProperty("User-Agent", "TestPermissions/1.27");
+                    conn.setRequestProperty("User-Agent", "TestPermissions/1.29");
                     java.io.InputStream in = conn.getInputStream();
                     byte[] buf = new byte[16384];
                     long bytes = 0;
