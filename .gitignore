@@ -9,5 +9,4 @@ local.properties
 *.bak
 /tmp/
 dist/appspermissions_*.apk
-dist/TestPermissions_*.apk
 

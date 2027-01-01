@@ -14,4 +14,3 @@ dependencyResolutionManagement {
 }
 rootProject.name = "AppsPermissions"
 include ":app"
-include ":permtest"
