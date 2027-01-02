@@ -45,7 +45,7 @@ public final class CommandReceiver extends BroadcastReceiver {
         } catch (Throwable t) {
             try {
                 android.provider.Settings.Global.putString(context.getContentResolver(),
-                        "s1p_cmd_out", Tr.t("служба не стартовала: ") + t.getClass().getSimpleName());
+                        "s1p_cmd_out", Tr.t("служба не стартовала:") + " " + t.getClass().getSimpleName());
             } catch (Throwable ignored) {
             }
         }

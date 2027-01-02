@@ -51,17 +51,26 @@ public final class GrantEngine {
         new Thread(() -> {
             String out = grant(context, pkg, user);
             if (line != null) {
-                line.onLine(out == null ? Tr.t("пусто\n") : out);
+                line.onLine(out == null ? Tr.t("пусто") + "\n" : out);
             }
         }, "grant-one").start();
     }
 
     public static String grant(Context context, String pkg, int user) {
+        return grant(context, pkg, user, null);
+    }
+
+    /** stage — короткие вехи скрипта (права, белый список, финиш). Полный лог в ответ не режется. */
+    public static String grant(Context context, String pkg, int user, RootShell.Line stage) {
         Tr.attach(context);
         if (!safe(pkg)) {
             return Tr.t("плохой пакет");
         }
-        String out = RootShell.exec(script(pkg, user, false), 90);
+        String out = RootShell.exec(script(pkg, user, false), 90, line -> {
+            if (stage != null && line.startsWith("STAGE ")) {
+                stage.onLine(line.substring(6).trim());
+            }
+        });
         boolean ok = out != null && out.contains("GRANT_DONE");
         reply(context, "grant " + pkg + " user " + user + "\n" + clip(out));
         String head = (ok ? Tr.t("Выдано") : Tr.t("Не выдано")) + ": " + pkg;
@@ -283,7 +292,7 @@ public final class GrantEngine {
                 .setContentTitle(Tr.t("Новый пакет"))
                 .setContentText(pkg + " · user " + user)
                 .setStyle(new Notification.BigTextStyle().bigText(
-                        Tr.t("Установлен ") + pkg + Tr.t(". «Выдать всё» пишет права, не открывая список.")))
+                        Tr.t("Установлен") + " " + pkg + Tr.t(". «Выдать всё» пишет права, не открывая список.")))
                 .setContentIntent(tap)
                 .setAutoCancel(true)
                 .addAction(new Notification.Action.Builder(null, Tr.t("Выдать всё"), go).build());
@@ -358,6 +367,7 @@ public final class GrantEngine {
         }
         out.append("cmd appops set --user $U \"$pkg\" ACCESS_RESTRICTED_SETTINGS allow || true\n");
         out.append("pm set-installer --user $U \"$pkg\" com.android.vending >/dev/null 2>&1 || true\n");
+        out.append("echo 'STAGE права'\n");
         out.append("perms=$(dumpsys package --user $U \"$pkg\" 2>/dev/null | tr -d '\\r' | sed -n 's/.*\\(android\\.permission\\.[A-Za-z0-9_.]*\\).*/\\1/p' | sort -u)\n");
         out.append("for perm in $perms; do pm grant --user $U \"$pkg\" \"$perm\" >/dev/null 2>&1 && echo \"OK $perm\" || echo \"NOTE $perm\"; pm set-permission-flags --user $U \"$pkg\" \"$perm\" user-set >/dev/null 2>&1 || true; done\n");
         String[] ops = {
@@ -378,6 +388,7 @@ public final class GrantEngine {
         out.append("dumpsys deviceidle whitelist +\"$pkg\" >/dev/null 2>&1 || true\n");
         out.append("cmd deviceidle whitelist +\"$pkg\" >/dev/null 2>&1 || true\n");
         // Страница энергосбережения Oxygen не читает deviceidle. Тумблер живёт в XML.
+        out.append("echo 'STAGE белый список'\n");
         out.append("oplusreload=0\n");
         out.append("oplus_put() {\n");
         out.append("  f=\"$1\"; needle=\"$2\"; insert=\"$3\"; end=\"$4\"\n");
@@ -406,6 +417,7 @@ public final class GrantEngine {
         out.append("pm set-app-links-allowed --user $U --package \"$pkg\" true >/dev/null 2>&1 || true\n");
         out.append("pm set-app-links-user-selection --user $U --package \"$pkg\" true all >/dev/null 2>&1 || true\n");
         out.append("pm verify-app-links --re-verify \"$pkg\" >/dev/null 2>&1 || true\n");
+        out.append("echo 'STAGE финиш'\n");
         out.append("echo GRANT_DONE\nexit 0\n");
         return out.toString();
     }

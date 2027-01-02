@@ -27,7 +27,7 @@ public final class GrantTile extends TileService {
         tile.setIcon(Icon.createWithResource(this, R.drawable.ic_qs_tile));
         tile.setState(Tile.STATE_INACTIVE);
         String seen = TargetStore.get(this, "tile_seen", "");
-        tile.setSubtitle(seen == null || seen.length() == 0 ? getString(R.string.tile_wait) : shortName(seen));
+        tile.setSubtitle(appLabel(seen));
         tile.updateTile();
         new Thread(() -> {
             String pkg = GrantEngine.sight().pkg;
@@ -40,7 +40,7 @@ public final class GrantTile extends TileService {
                 if (live == null) {
                     return;
                 }
-                live.setSubtitle(shown.length() == 0 ? getString(R.string.tile_wait) : shortName(shown));
+                live.setSubtitle(appLabel(shown));
                 live.setState(Tile.STATE_INACTIVE);
                 live.updateTile();
             });
@@ -69,11 +69,16 @@ public final class GrantTile extends TileService {
         final int userId = user;
         TargetStore.put(this, "tile_target", target);
         TargetStore.put(this, "tile_seen", target);
-        holdToast(Tr.t("Выдача с плитки идёт дольше, чем из приложения: обычно 1–2 минуты. По окончании придёт уведомление. Полный лог — в терминале «Выдачи привилегий»."));
+        try {
+            android.widget.Toast.makeText(this,
+                    Tr.t("Плитка выдаёт права. Обычно 1–2 минуты."),
+                    android.widget.Toast.LENGTH_LONG).show();
+        } catch (Throwable ignored) {
+        }
         Tile tile = getQsTile();
         if (tile != null) {
             tile.setState(Tile.STATE_ACTIVE);
-            tile.setSubtitle(target.length() == 0 ? getString(R.string.tile_wait) : shortName(target));
+            tile.setSubtitle(appLabel(target));
             tile.updateTile();
         }
         Intent open = new Intent(this, GrantActivity.class);
@@ -107,7 +112,15 @@ public final class GrantTile extends TileService {
                 GrantEngine.fail(GrantTile.this, Tr.t("Плитка: не выдано"), out);
             } else {
                 GrantEngine.fail(GrantTile.this, Tr.t("Плитка: выдаю"), target + " · user " + userId);
-                out = GrantEngine.grant(GrantTile.this, target, userId);
+                out = GrantEngine.grant(GrantTile.this, target, userId, stage -> {
+                    final String text = Tr.t("Плитка:") + " " + stage;
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                        try {
+                            android.widget.Toast.makeText(GrantTile.this, text, android.widget.Toast.LENGTH_SHORT).show();
+                        } catch (Throwable ignored) {
+                        }
+                    });
+                });
                 ok = out != null && out.contains("GRANT_DONE");
             }
             String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
@@ -118,7 +131,7 @@ public final class GrantTile extends TileService {
                     + "\n" + (out == null ? "" : out);
             TargetStore.put(GrantTile.this, "tile_last", line);
             final boolean shownOk = ok;
-            final String shown = target.length() == 0 ? getString(R.string.tile_wait) : shortName(target);
+            final String shown = appLabel(target);
             new Handler(Looper.getMainLooper()).post(() -> {
                 Tile done = getQsTile();
                 if (done != null) {
@@ -130,22 +143,20 @@ public final class GrantTile extends TileService {
         }, "tile-grant").start();
     }
 
-    private void holdToast(String text) {
-        android.os.Handler handler = new android.os.Handler(Looper.getMainLooper());
-        long start = android.os.SystemClock.uptimeMillis();
-        Runnable again = new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    android.widget.Toast.makeText(GrantTile.this, text, android.widget.Toast.LENGTH_LONG).show();
-                } catch (Throwable ignored) {
-                }
-                if (android.os.SystemClock.uptimeMillis() - start < 9000L) {
-                    handler.postDelayed(this, 3200L);
-                }
+    private String appLabel(String pkg) {
+        if (pkg == null || pkg.length() == 0) {
+            return getString(R.string.tile_wait);
+        }
+        try {
+            android.content.pm.PackageManager pm = getPackageManager();
+            CharSequence label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+            if (label != null && label.length() > 0) {
+                String text = label.toString();
+                return text.length() > 24 ? text.substring(0, 24) : text;
             }
-        };
-        handler.post(again);
+        } catch (Throwable ignored) {
+        }
+        return shortName(pkg);
     }
 
     private static String shortName(String pkg) {

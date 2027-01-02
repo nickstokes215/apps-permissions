@@ -439,6 +439,50 @@
 </string>
     <string name="u_4471bd8f">A secret for the --es key parameter. A foreign broadcast without this key will not grant anything. The command below already includes it, so you do not copy it separately.</string>
     <string name="u_733c90e8">This removes dangerous permissions, appops modes, the battery whitelist and Oxygen lines of these packages only, the notification listener, accessibility, device admin, always links, the traffic whitelist and Oxygen autostart. Data is not wiped and the package is not removed. If the app is holding a VPN itself, its tunnel may drop. Someone else\'s VPN is not touched. This button does not restart System UI or the phone.</string>
+    <string name="u_35ed1ebd">, did not stick</string>
+    <string name="u_bb50d162">. System UI and Settings were not wiped.</string>
+    <string name="u_aa850e63">: missing</string>
+    <string name="u_1612ac3a">: timeout</string>
+    <string name="u_cfb1593a">Root was not granted. Allow the package in KernelSU. The status line at the top is about that.</string>
+    <string name="u_25a305a8">[clone]</string>
+    <string name="u_056dc2bb">[work]</string>
+    <string name="u_8b607d2e">Time:</string>
+    <string name="u_8c51a441">Grant everything to</string>
+    <string name="u_c6072ad8">Done:</string>
+    <string name="u_206caefe">Puts this module and the packages from the field above on the idle allowlist (deviceidle whitelist). This is not anti-hibernation and not Restricted settings: those buttons are lower and touch other flags. With no packages ticked, the button still uses the lines in the field.</string>
+    <string name="u_591c6d3b">More shows which permission stuck for which app.</string>
+    <string name="u_4ebfc93b">Did not stick:</string>
+    <string name="u_d50ba9c0">Not requested:</string>
+    <string name="u_64f7aae6">Restricted settings</string>
+    <string name="u_4a6b282e">The check found no denials.</string>
+    <string name="u_5ddef64a">Clearing the window does not delete this file.</string>
+    <string name="u_49b95906">The tile is granting. This usually takes 1–2 minutes.</string>
+    <string name="u_99696b6a">Tile is granting:</string>
+    <string name="u_fb595afe">Tile:</string>
+    <string name="u_be6bdb50">Permissions that Android sets on install stayed. That is normal for a fresh package.</string>
+    <string name="u_c8f540bc">Grant script failed:</string>
+    <string name="u_dd8d8e26">Revoke script failed:</string>
+    <string name="u_db3cd842">Accessibility service was not accepted:</string>
+    <string name="u_9267fb05">A package update makes the system turn the accessibility service off. The field takes a component like package/service. Keep appends it to enabled_accessibility_services from root and does not wipe other rows. The check repeats after boot and about every two minutes. Device admin is not required. Ignore battery optimization puts the package on the idle allowlist. This is not anti-hibernation and not Restricted settings: those buttons sit below the terminal and do nothing by themselves.</string>
+    <string name="u_8d14a599">Notification listener:</string>
+    <string name="u_7924f179">The same text was appended to the file:</string>
+    <string name="u_0e06fd20">Installed</string>
+    <string name="u_36b2ad61">Baseline saved, packages</string>
+    <string name="u_366f0eb5">code</string>
+    <string name="u_1646d49e">empty</string>
+    <string name="u_7b097ce5">permissions are not in the app manifest, so there was nothing to set.</string>
+    <string name="u_3cb10bce">service did not start:</string>
+    <string name="u_2ceae6d6">• Ordinary permissions: applied without error</string>
+    <string name="u_086d7a0d">• Packages with modes reset:</string>
+    <string name="u_2b64ac47">• System core skipped:</string>
+    <string name="u_67a319da">• Services removed from lists:</string>
+    <string name="u_0b307c04">• Permissions the system allowed to revoke:</string>
+    <string name="u_2df20339">• Special modes: applied</string>
+    <string name="u_ea8f5589">• Oxygen lines of these packages only:</string>
+    <string name="u_5013ceeb">• and</string>
+    <string name="u_dd8571a1">• earlier</string>
+    <string name="u_57180df5">• system</string>
 </resources>
+
 
 
