@@ -69,6 +69,7 @@ public final class GrantTile extends TileService {
         final int userId = user;
         TargetStore.put(this, "tile_target", target);
         TargetStore.put(this, "tile_seen", target);
+        holdToast(Tr.t("Выдача с плитки идёт дольше, чем из приложения: обычно 1–2 минуты. По окончании придёт уведомление. Полный лог — в терминале «Выдачи привилегий»."));
         Tile tile = getQsTile();
         if (tile != null) {
             tile.setState(Tile.STATE_ACTIVE);
@@ -127,6 +128,24 @@ public final class GrantTile extends TileService {
                 }
             });
         }, "tile-grant").start();
+    }
+
+    private void holdToast(String text) {
+        android.os.Handler handler = new android.os.Handler(Looper.getMainLooper());
+        long start = android.os.SystemClock.uptimeMillis();
+        Runnable again = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    android.widget.Toast.makeText(GrantTile.this, text, android.widget.Toast.LENGTH_LONG).show();
+                } catch (Throwable ignored) {
+                }
+                if (android.os.SystemClock.uptimeMillis() - start < 9000L) {
+                    handler.postDelayed(this, 3200L);
+                }
+            }
+        };
+        handler.post(again);
     }
 
     private static String shortName(String pkg) {

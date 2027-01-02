@@ -64,7 +64,11 @@ public final class GrantEngine {
         String out = RootShell.exec(script(pkg, user, false), 90);
         boolean ok = out != null && out.contains("GRANT_DONE");
         reply(context, "grant " + pkg + " user " + user + "\n" + clip(out));
-        note(context, (ok ? Tr.t("Выдано ") : Tr.t("Не выдано ")) + pkg, clip(out));
+        String head = (ok ? Tr.t("Выдано") : Tr.t("Не выдано")) + ": " + pkg;
+        String body = (ok
+                ? Tr.t("Готово. Полный лог в терминале приложения «Выдача привилегий».")
+                : Tr.t("Не всё записалось. Полный лог в терминале приложения «Выдача привилегий»."));
+        note(context, head, body);
         return out;
     }
 
@@ -75,7 +79,8 @@ public final class GrantEngine {
         }
         String out = RootShell.exec(script(pkg, user, true), 90);
         reply(context, "revoke " + pkg + " user " + user + "\n" + clip(out));
-        note(context, Tr.t("Отозвано ") + pkg, clip(out));
+        note(context, Tr.t("Отозвано") + ": " + pkg,
+                Tr.t("Полный лог в терминале приложения «Выдача привилегий»."));
         return out;
     }
 

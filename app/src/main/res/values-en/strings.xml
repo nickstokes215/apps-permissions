@@ -96,8 +96,8 @@
     <string name="cap_files">Prints those battery files in full: path, inode, first bytes, size and text when the file is under the limit. Read only. A huge file is not dumped whole.</string>
     <string name="cap_windows_snapshot">Remembers the background popup mode before you flip it by hand in settings. It does not change the mode.</string>
     <string name="cap_windows_diff">Compares the new background-window mode with the remembered snapshot. It finds which settings key moves the page. It does not grant draw-over.</string>
-    <string name="cap_copy">Puts the whole black window into the clipboard. The file on disk stays.</string>
-    <string name="cap_clear">Clears only this window. The log file, if enabled, stays.</string>
+    <string name="cap_copy">Copies the whole black window to the clipboard so you can paste it into a note. The log file on disk stays, and no app permissions change.</string>
+    <string name="cap_clear">Asks, then clears only this on-screen window. The log file, if enabled, stays on storage. The drift baseline and granted permissions are not reset.</string>
     <string name="cap_props">Read only: model, build, fingerprint, firmware and peak refresh rate. It writes nothing into packages. Root is only there to read what a normal app cannot.</string>
     <string name="log_saved_hint">The log is appended to /sdcard/Backup/AppsPermissions.log and clearing the window does not delete the file.</string>
     <string name="pin_checked">Checked apps first</string>
@@ -299,7 +299,7 @@
     <string name="font_s">Small</string>
     <string name="font_m">Normal</string>
     <string name="font_l">Large</string>
-    <string name="font_xl">Huge</string>
+    <string name="font_xl">Giant</string>
     <string name="tile_wait">no app under the shade</string>
     <string name="tile_seen_line">Under the shade now: %1$s</string>
     <string name="tile_refresh">Refresh current package</string>
@@ -395,4 +395,50 @@
     <string name="u_161ae5b0">Sets appops ACCESS_RESTRICTED_SETTINGS allow on the ticked packages. Without it Android blocks a sideloaded app from accessibility, the notification listener and device admin. The button does not open those screens. It only lifts the lock.</string>
     <string name="u_7c61bab4">A dialog comes first: change nothing, calls, or SMS. The cmd role add-role-holder command is written only after you choose. Until a role is chosen, the default holder is left alone.</string>
     <string name="u_95a7f047">Writes /data/adb/service.d/apps_permissions.sh. After reboot the script appends the idle whitelist and accessibility services of the ticked packages only. Other lines are not removed. Until reboot the phone does not change.</string>
+    <string name="u_261730a2">  [clone]</string>
+    <string name="u_a28e8ab5">  [work]</string>
+    <string name="u_d212de8c">Restore the default order</string>
+    <string name="u_97c248cb">Version</string>
+    <string name="u_8e0f284f">Button and switch haptic feedback</string>
+    <string name="u_74f65676">Haptic feedback is a short click and a flash of the button. Pinned search stays above the list. Clear the box and the field moves into the grant block.</string>
+    <string name="u_acda9917">Granted</string>
+    <string name="u_ac773d99">Privileges</string>
+    <string name="u_a66a8bf6">A tile grant takes longer than the app: usually 1–2 minutes. You get a notification when it finishes. The full log is in the Privileges terminal.</string>
+    <string name="u_cd5a27d0">Done. The full log is in the Privileges app terminal.</string>
+    <string name="u_9ba1e22a">Diagnostics</string>
+    <string name="u_cd340858">Hold ⋮⋮ and drag. Closing rebuilds the screen. By default Settings sits above About.</string>
+    <string name="u_3d71b9a5">Pin search</string>
+    <string name="u_4ae50d30">Close</string>
+    <string name="u_36de0271">Macro key</string>
+    <string name="u_32b9cde8">A command is busy and is waiting for the current one to finish.
+</string>
+    <string name="u_4a05d861">Copy</string>
+    <string name="u_7f17c7c6">Settings</string>
+    <string name="u_6d098d2c">Not everything was written. The full log is in the Privileges app terminal.</string>
+    <string name="u_6f60bd14">Not granted</string>
+    <string name="u_f5441f6a">Description</string>
+    <string name="u_1adb3d23">Revoked</string>
+    <string name="u_9b16ca53">Revoke</string>
+    <string name="u_10735854">Tile: granted</string>
+    <string name="u_e26f00d4">The full log is in the Privileges app terminal.</string>
+    <string name="u_51aff185">User</string>
+    <string name="u_5e3aef63">Segment order</string>
+    <string name="u_23cf09c7">Module check</string>
+    <string name="u_98713e88">Size</string>
+    <string name="u_19e58ae2">Display mode</string>
+    <string name="u_8dbdda57">Select packages first.
+</string>
+    <string name="u_f7f293b5">Status</string>
+    <string name="u_601cf049">Terminal text copied</string>
+    <string name="u_d25691ca">Type</string>
+    <string name="u_64d1df87">Nothing to repair. Run Check differences first.
+</string>
+    <string name="u_62bb7e20">Choose which Android user receives the permissions. Main 0 is the normal phone owner. Clone 999 is the second copy of apps on OxygenOS (parallel space). Work 10 is the work profile, if one exists. The tile and the macro use this choice unless a package is named explicitly. The app list below always shows the main profile; clones and work show up only in diagnostics.</string>
+    <string name="u_fac1fdb6">Selected apps receive the requested permissions, appops modes and, if the battery switch is on, an exemption from power saving. App data is not wiped, packages are not removed, and system apps do not disappear from the list.
+
+</string>
+    <string name="u_4471bd8f">A secret for the --es key parameter. A foreign broadcast without this key will not grant anything. The command below already includes it, so you do not copy it separately.</string>
+    <string name="u_733c90e8">This removes dangerous permissions, appops modes, the battery whitelist and Oxygen lines of these packages only, the notification listener, accessibility, device admin, always links, the traffic whitelist and Oxygen autostart. Data is not wiped and the package is not removed. If the app is holding a VPN itself, its tunnel may drop. Someone else\'s VPN is not touched. This button does not restart System UI or the phone.</string>
 </resources>
+
+

@@ -862,7 +862,7 @@ public final class GrantActivity extends Activity {
         head.setPadding(0, dp(4), 0, dp(4));
         box.addView(head);
         box.addView(text(Tr.t("Виброотклик — короткий щелчок и вспышка кнопки. Закреплённый поиск остаётся над списком. Сними галочку — поле уедет внутрь блока выдачи."), 13, false, Look.muted));
-        Switch haptic = toggle(Tr.t("Виброотклик кнопок"), !"0".equals(TargetStore.get(this, "ui_haptic", "1")));
+        Switch haptic = toggle(Tr.t("Виброотклик кнопок и тумблеров"), !"0".equals(TargetStore.get(this, "ui_haptic", "1")));
         haptic.setOnCheckedChangeListener((button, checked) -> TargetStore.put(this, "ui_haptic", checked ? "1" : "0"));
         box.addView(haptic);
         Switch pin = toggle(Tr.t("Закрепить поиск"), !"0".equals(TargetStore.get(this, "search_pin", "1")));
@@ -1017,18 +1017,18 @@ public final class GrantActivity extends Activity {
     }
 
     private void addAbout(LinearLayout box) {
-        TextView aboutHead = text(getString(R.string.about_title), 16, true, Look.text);
-        aboutHead.setGravity(android.view.Gravity.CENTER);
-        aboutHead.setPadding(0, dp(4), 0, dp(4));
-        box.addView(aboutHead);
-        TextView about = text(getString(R.string.app_name) + " • " + BuildConfig.VERSION_NAME, 13, false, Look.muted);
-        about.setGravity(android.view.Gravity.CENTER);
-        about.setPadding(0, dp(4), 0, dp(2));
-        box.addView(about);
+        TextView name = text(getString(R.string.app_name), 22, true, Look.text);
+        name.setGravity(android.view.Gravity.CENTER);
+        name.setPadding(0, dp(8), 0, 0);
+        box.addView(name);
+        TextView ver = text(Tr.t("Версия") + " " + BuildConfig.VERSION_NAME, 16, false, Look.muted);
+        ver.setGravity(android.view.Gravity.CENTER);
+        ver.setPadding(0, dp(6), 0, 0);
+        box.addView(ver);
         box.addView(githubLine());
-        TextView author = text(getString(R.string.author), 12, false, Look.muted);
+        TextView author = text(Tr.t("Автор: Константин Смирнов"), 15, false, Look.muted);
         author.setGravity(android.view.Gravity.CENTER);
-        author.setPadding(0, dp(2), 0, dp(16));
+        author.setPadding(0, dp(6), 0, dp(8));
         box.addView(author);
     }
 
@@ -2647,6 +2647,7 @@ public final class GrantActivity extends Activity {
         view.setTextColor(Look.text);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         view.setPadding(0, dp(6), 0, dp(6));
+        armHaptic(view);
         return view;
     }
 
@@ -2817,7 +2818,8 @@ public final class GrantActivity extends Activity {
         TextView hint = text(verbose() ? getString(R.string.tile_block_detail) : getString(R.string.tile_block_body), 12, false, Look.muted);
         hint.setPadding(0, dp(4), 0, dp(6));
         box.addView(hint);
-        final TextView seen = text(getString(R.string.tile_seen_line, shownFront()), 14, true, Look.text);
+        final TextView seen = text("", 14, true, Look.text);
+        paintSeen(seen, shownFront());
         seen.setPadding(0, dp(2), 0, dp(4));
         box.addView(seen);
         Button refresh = quiet(getString(R.string.tile_refresh));
@@ -2829,7 +2831,7 @@ public final class GrantActivity extends Activity {
                     ? getString(R.string.tile_wait)
                     : pkg + " · user " + hit.user;
             runOnUiThread(() -> {
-                seen.setText(getString(R.string.tile_seen_line, shown));
+                paintSeen(seen, shown);
                 Toast.makeText(this, shown, Toast.LENGTH_SHORT).show();
                 appendTerm("→ " + shown + "\n");
             });
@@ -3008,6 +3010,23 @@ public final class GrantActivity extends Activity {
         box.addView(choiceText(new String[] {"ru", "en"}, new String[] {
                 getString(R.string.lang_ru), getString(R.string.lang_en)
         }, lang, "lang_mode"));
+    }
+
+    private void paintSeen(TextView seen, String pkg) {
+        String line = getString(R.string.tile_seen_line, pkg);
+        if (pkg == null || pkg.indexOf('.') < 0) {
+            seen.setText(line);
+            return;
+        }
+        int at = line.indexOf(pkg);
+        if (at < 0) {
+            seen.setText(line);
+            return;
+        }
+        android.text.SpannableString span = new android.text.SpannableString(line);
+        span.setSpan(new android.text.style.ForegroundColorSpan(0xFF7EB6FF),
+                at, at + pkg.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        seen.setText(span);
     }
 
     private String shownFront() {
